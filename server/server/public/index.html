@@ -1,0 +1,128 @@
+<!DOCTYPE html>
+<html lang="fa" dir="rtl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>کلوب ویکتوریا | بازی آنلاین با دوستان</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+<div class="top lat">✦ میز بساز، کد را برای دوستانت بفرست، آنلاین بازی کن ✦</div>
+
+<header><div class="wrap nav">
+  <a href="index.html" class="logo">
+    <span class="crest"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#c9a227" stroke-width="1.4"><path d="M12 2l2.4 5.6L20 9l-4 4.2.9 6.3L12 16.6 7.1 19.5 8 13.2 4 9l5.6-1.4z"/></svg></span>
+    <span><b>کلوب ویکتوریا</b><span class="lat">VICTORIA CLUB</span></span>
+  </a>
+  <nav class="menu">
+    <a href="#online">بازی آنلاین</a>
+    <a href="#offline">بازی آفلاین</a>
+    <a href="#how">راهنما</a>
+  </nav>
+  <button class="btn btn-fill" onclick="openJoin()">ورود با کد میز</button>
+  <button class="burger" id="bg"><span></span><span></span><span></span></button>
+</div></header>
+
+<div class="mm" id="mm">
+  <a href="#online">بازی آنلاین</a><a href="#offline">بازی آفلاین</a><a href="#how">راهنما</a>
+  <button class="btn btn-fill" onclick="openJoin()">ورود با کد میز</button>
+</div>
+
+<!-- HERO -->
+<section style="padding-top:52px">
+  <div class="wrap" style="text-align:center">
+    <div class="orn"><i class="l"></i>⚜<i></i></div>
+    <h1>میز بساز،<br><em>دوستانت را دعوت کن</em></h1>
+    <p class="lead">یک کد شش‌حرفی بساز، برای دوستانت بفرست و همان لحظه کنار هم بازی کنید. بدون نصب، بدون ثبت‌نام، روی هر گوشی و کامپیوتری.</p>
+    <div style="display:flex;gap:13px;justify-content:center;flex-wrap:wrap">
+      <button class="btn btn-fill" onclick="openCreate()">ساخت میز جدید</button>
+      <button class="btn" onclick="openJoin()">ورود با کد میز</button>
+    </div>
+  </div>
+</section>
+
+<!-- ONLINE GAMES -->
+<section id="online"><div class="wrap">
+  <div class="sh">
+    <div class="orn"><i class="l"></i>✦<i></i></div>
+    <div class="kick lat">ONLINE TABLES</div>
+    <h2>بازی‌های آنلاین</h2>
+    <p>این بازی‌ها از راه دور با دوستانت اجرا می‌شوند. روی هرکدام بزن تا میز بسازی.</p>
+  </div>
+  <div class="games" id="onlineList"></div>
+</div></section>
+
+<!-- OFFLINE GAMES -->
+<section id="offline"><div class="wrap">
+  <div class="sh">
+    <div class="orn"><i class="l"></i>⚜<i></i></div>
+    <div class="kick lat">THE PARLOUR</div>
+    <h2>بازی‌های روی یک دستگاه</h2>
+    <p>بدون اینترنت و بدون سرور؛ کنار هم یا تنها.</p>
+  </div>
+  <div class="chips" id="filters" style="margin-bottom:28px">
+    <button class="chip on" data-f="all">همه</button>
+    <button class="chip" data-f="1">تک‌نفره</button>
+    <button class="chip" data-f="2">دونفره</button>
+    <button class="chip" data-f="party">دورهمی</button>
+  </div>
+  <div class="games" id="offlineList"></div>
+</div></section>
+
+<!-- HOW -->
+<section id="how"><div class="wrap">
+  <div class="sh">
+    <div class="orn"><i class="l"></i>✦<i></i></div>
+    <div class="kick lat">HOW IT WORKS</div>
+    <h2>در سه قدم</h2>
+  </div>
+  <div class="games">
+    <div class="card" style="cursor:default"><div class="body" style="text-align:center;padding:28px">
+      <div style="font-size:2rem;margin-bottom:10px">⚜</div>
+      <h3>۱. میز بساز</h3><p>بازی را انتخاب کن، نامت را بنویس و میز را بساز. یک کد شش‌حرفی می‌گیری.</p></div></div>
+    <div class="card" style="cursor:default"><div class="body" style="text-align:center;padding:28px">
+      <div style="font-size:2rem;margin-bottom:10px">✉</div>
+      <h3>۲. کد را بفرست</h3><p>کد را در واتساپ یا تلگرام برای دوستانت بفرست. با یک لمس کپی می‌شود.</p></div></div>
+    <div class="card" style="cursor:default"><div class="body" style="text-align:center;padding:28px">
+      <div style="font-size:2rem;margin-bottom:10px">♛</div>
+      <h3>۳. بازی کن</h3><p>وقتی همه آمدند، میزبان بازی را شروع می‌کند. امتیازها زنده ثبت می‌شوند.</p></div></div>
+  </div>
+</div></section>
+
+<footer><div class="wrap fb">© ۱۴۰۵ کلوب ویکتوریا — میزها برای رقابت دوستانه چیده شده‌اند.</div></footer>
+
+<!-- MODAL: CREATE -->
+<div class="modal" id="mCreate"><div class="frame">
+  <button class="close" onclick="closeAll()">✕</button>
+  <div class="ftitle lat">NEW TABLE</div>
+  <h3>ساخت میز جدید</h3>
+  <div class="orn"><i class="l"></i>✦<i></i></div>
+  <div class="field"><label class="lat">YOUR NAME · نام شما</label>
+    <input id="cName" placeholder="مثلاً: آرش" maxlength="14"></div>
+  <div class="field"><label class="lat">GAME · بازی</label>
+    <select id="cGame"></select></div>
+  <div class="field"><label class="lat">PLAYERS · حداکثر بازیکن</label>
+    <select id="cMax"><option value="2">۲ نفر</option><option value="3">۳ نفر</option><option value="4">۴ نفر</option><option value="6">۶ نفر</option></select></div>
+  <button class="btn btn-fill" style="width:100%" onclick="doCreate()">ساخت میز و گرفتن کد</button>
+</div></div>
+
+<!-- MODAL: JOIN -->
+<div class="modal" id="mJoin"><div class="frame">
+  <button class="close" onclick="closeAll()">✕</button>
+  <div class="ftitle lat">JOIN TABLE</div>
+  <h3>ورود به میز دوستان</h3>
+  <div class="orn"><i class="l"></i>✦<i></i></div>
+  <div class="field"><label class="lat">YOUR NAME · نام شما</label>
+    <input id="jName" placeholder="مثلاً: نگار" maxlength="14"></div>
+  <div class="field"><label class="lat">TABLE CODE · کد میز</label>
+    <input id="jCode" placeholder="مثلاً: K7PQ2M" maxlength="6" style="text-align:center;letter-spacing:8px;font-family:'Cinzel',serif;font-size:1.3rem;text-transform:uppercase"></div>
+  <button class="btn btn-fill" style="width:100%" onclick="doJoin()">نشستن سر میز</button>
+</div></div>
+
+<div class="toast" id="toast"></div>
+
+<script src="games-data.js"></script>
+<script src="app.js"></script>
+</body>
+  </html>
