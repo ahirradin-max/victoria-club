@@ -50,10 +50,20 @@ export class SocialHub extends DurableObject {
   }
   async verify(value, signature) {
     try {
-      const expected = await this.sign(value);
-      return expected.length === signature.length && crypto.subtle.timingSafeEqual
-        ? crypto.subtle.timingSafeEqual(new TextEncoder().encode(expected), new TextEncoder().encode(signature))
-        : expected === signature;
+      if (!this.env.AUTH_SECRET || typeof signature !== "string") return false;
+      const key = await crypto.subtle.importKey(
+        "raw",
+        new TextEncoder().encode(this.env.AUTH_SECRET),
+        { name: "HMAC", hash: "SHA-256" },
+        false,
+        ["verify"]
+      );
+      return await crypto.subtle.verify(
+        "HMAC",
+        key,
+        fromB64url(signature),
+        new TextEncoder().encode(value)
+      );
     } catch { return false; }
   }
   async passwordHash(password, salt) {
@@ -83,6 +93,7 @@ export class SocialHub extends DurableObject {
     const url = new URL(request.url), path = url.pathname;
     if (request.method === "OPTIONS") return new Response(null,{status:204,headers:{ "access-control-allow-origin": url.origin, "access-control-allow-credentials":"true" }});
     if (path === "/register" && request.method === "POST") {
+      if (!this.env.AUTH_SECRET) return json({error:"سرویس ورود هنوز پیکربندی نشده است."},503);
       const body = await request.json().catch(()=>null);
       const username = clean(body?.username,20), displayName = clean(body?.displayName || body?.username,24), password = body?.password;
       if (!/^[a-zA-Z0-9_]{3,20}$/.test(username) || typeof password !== "string" || password.length < 10 || password.length > 128)
@@ -96,6 +107,7 @@ export class SocialHub extends DurableObject {
       return json({user:{id,username,displayName,coins:500,role:"member"},ok:true},201,{ "set-cookie":this.cookie(session) });
     }
     if (path === "/login" && request.method === "POST") {
+      if (!this.env.AUTH_SECRET) return json({error:"سرویس ورود هنوز پیکربندی نشده است."},503);
       const body = await request.json().catch(()=>null), username = clean(body?.username,20);
       const user = this.sql.exec("SELECT * FROM users WHERE username=? COLLATE NOCASE",username).toArray()[0];
       if (!user || user.banned || typeof body?.password !== "string") return json({error:"نام کاربری یا رمز عبور اشتباه است."},401);
@@ -119,16 +131,19 @@ export class SocialHub extends DurableObject {
       if (name.length < 3) return json({error:"نام گروه باید حداقل ۳ نویسه باشد."},400);
       const groupId = Array.from(crypto.getRandomValues(new Uint8Array(8)),b=>"ABCDEFGHJKLMNPQRSTUVWXYZ23456789"[b%32]).join("");
       const now = Date.now();
+      let created = false;
       try {
-        this.sql.exec("BEGIN IMMEDIATE");
-        const wallet = this.sql.exec("SELECT coins FROM users WHERE id=?",user.id).toArray()[0];
-        if (!wallet || wallet.coins < 250) { this.sql.exec("ROLLBACK"); return json({error:"برای ساخت گروه به ۲۵۰ سکه نیاز داری."},402); }
-        this.sql.exec("UPDATE users SET coins=coins-250 WHERE id=?",user.id);
-        this.sql.exec("INSERT INTO groups(id,name,description,owner_id,created_at) VALUES(?,?,?,?,?)",groupId,name,description,user.id,now);
-        this.sql.exec("INSERT INTO memberships(group_id,user_id,role,joined_at) VALUES(?,?,?,?)",groupId,user.id,"owner",now);
-        this.sql.exec("INSERT INTO wallet_ledger(user_id,delta,reason,reference_id,created_at) VALUES(?,?,?,?,?)",user.id,-250,"group_creation:"+groupId,"group:"+groupId,now);
-        this.sql.exec("COMMIT");
-      } catch { try{this.sql.exec("ROLLBACK")}catch{} return json({error:"ساخت گروه انجام نشد؛ دوباره تلاش کن."},500); }
+        created = this.ctx.storage.transactionSync(() => {
+          const wallet = this.sql.exec("SELECT coins FROM users WHERE id=?",user.id).toArray()[0];
+          if (!wallet || wallet.coins < 250) return false;
+          this.sql.exec("UPDATE users SET coins=coins-250 WHERE id=?",user.id);
+          this.sql.exec("INSERT INTO groups(id,name,description,owner_id,created_at) VALUES(?,?,?,?,?)",groupId,name,description,user.id,now);
+          this.sql.exec("INSERT INTO memberships(group_id,user_id,role,joined_at) VALUES(?,?,?,?)",groupId,user.id,"owner",now);
+          this.sql.exec("INSERT INTO wallet_ledger(user_id,delta,reason,reference_id,created_at) VALUES(?,?,?,?,?)",user.id,-250,"group_creation:"+groupId,"group:"+groupId,now);
+          return true;
+        });
+      } catch { return json({error:"ساخت گروه انجام نشد؛ دوباره تلاش کن."},500); }
+      if (!created) return json({error:"برای ساخت گروه به ۲۵۰ سکه نیاز داری."},402);
       return json({group:{id:groupId,name,description},coins:user.coins-250},201);
     }
     const groupMatch = path.match(/^\/groups\/([A-Z0-9]{8})$/);
