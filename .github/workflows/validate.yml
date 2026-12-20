@@ -13,5 +13,6 @@ jobs:
         with:
           node-version: 22
       - run: npm install
-      - run: node --check src/index.js && node --check src/social.js && node --check public/app.js && node --check public/social.js
+      - run: node --check src/index.js && node --check src/social.js && node --check src/d1-auth.js && node --check public/app.js && node --check public/social.js
       - run: npm run check
+      - run: npx wrangler deploy --dry-run --config wrangler.preview.jsonc
