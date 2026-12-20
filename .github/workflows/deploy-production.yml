@@ -43,7 +43,7 @@ jobs:
         run: |
           set -euo pipefail
           test -n "$CLOUDFLARE_API_TOKEN"
-          sql="SELECT 'comments' AS table_name, COUNT(*) AS row_count FROM comments UNION ALL SELECT 'group_members', COUNT(*) FROM group_members UNION ALL SELECT 'groups', COUNT(*) FROM groups UNION ALL SELECT 'posts', COUNT(*) FROM posts UNION ALL SELECT 'reactions', COUNT(*) FROM reactions UNION ALL SELECT 'sessions', COUNT(*) FROM sessions UNION ALL SELECT 'users', COUNT(*) FROM users UNION ALL SELECT 'vc_admin_audit', COUNT(*) FROM vc_admin_audit UNION ALL SELECT 'vc_announcements', COUNT(*) FROM vc_announcements UNION ALL SELECT 'vc_direct_messages', COUNT(*) FROM vc_direct_messages UNION ALL SELECT 'vc_groups', COUNT(*) FROM vc_groups UNION ALL SELECT 'vc_memberships', COUNT(*) FROM vc_memberships UNION ALL SELECT 'vc_messages', COUNT(*) FROM vc_messages UNION ALL SELECT 'vc_password_verifiers', COUNT(*) FROM vc_password_verifiers UNION ALL SELECT 'vc_sessions', COUNT(*) FROM vc_sessions UNION ALL SELECT 'vc_users', COUNT(*) FROM vc_users UNION ALL SELECT 'vc_wallet_ledger', COUNT(*) FROM vc_wallet_ledger"
+          sql="SELECT (SELECT COUNT(*) FROM comments) AS comments, (SELECT COUNT(*) FROM group_members) AS group_members, (SELECT COUNT(*) FROM groups) AS groups, (SELECT COUNT(*) FROM posts) AS posts, (SELECT COUNT(*) FROM reactions) AS reactions, (SELECT COUNT(*) FROM sessions) AS sessions, (SELECT COUNT(*) FROM users) AS users, (SELECT COUNT(*) FROM vc_admin_audit) AS vc_admin_audit, (SELECT COUNT(*) FROM vc_announcements) AS vc_announcements, (SELECT COUNT(*) FROM vc_direct_messages) AS vc_direct_messages, (SELECT COUNT(*) FROM vc_groups) AS vc_groups, (SELECT COUNT(*) FROM vc_memberships) AS vc_memberships, (SELECT COUNT(*) FROM vc_messages) AS vc_messages, (SELECT COUNT(*) FROM vc_password_verifiers) AS vc_password_verifiers, (SELECT COUNT(*) FROM vc_sessions) AS vc_sessions, (SELECT COUNT(*) FROM vc_users) AS vc_users, (SELECT COUNT(*) FROM vc_wallet_ledger) AS vc_wallet_ledger"
           payload="$(jq -n --arg sql "$sql" '{sql:$sql}')"
           response="$(curl --fail --silent --show-error --request POST \
             "https://api.cloudflare.com/client/v4/accounts/$CLOUDFLARE_ACCOUNT_ID/d1/database/$D1_DATABASE_ID/query" \
@@ -51,8 +51,8 @@ jobs:
             --header "Content-Type: application/json" \
             --data "$payload")"
           echo "$response" | jq -e '.success == true' >/dev/null
-          echo "$response" | jq -r '.result[]?.results[]? | [.table_name, .row_count] | @tsv'
-          echo "$response" | jq -e '[.result[]?.results[]?.row_count] as $counts | ($counts | length) == 17 and all($counts[]; . == 0)' >/dev/null
+          echo "$response" | jq -r '.result[0].results[0] | to_entries[] | [.key, .value] | @tsv'
+          echo "$response" | jq -e '(.result[0].results[0] // {}) as $counts | ($counts | keys | length) == 17 and all($counts[]; . == 0)' >/dev/null
           echo "Production preflight passed: all 17 application tables are empty."
       - name: Deploy Production Worker
         env:
