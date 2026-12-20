@@ -135,13 +135,14 @@ const login = await request("/api/social/login", {
 });
 assert.equal(login.response.status, 200, JSON.stringify(login.payload));
 assert.ok(cookie, "login did not issue a session cookie");
+primaryCookie = cookie;
 
 console.log(JSON.stringify({
   ok: true, username, groupId,
   checks: ["health", "D1 health", "register", "session", "me", "group creation", "250 coin debit", "owner membership", "send message", "read message", "wallet balance", "direct message send/read", "DM conversations", "logout", "login"]
 }, null, 2));
 } finally {
-  const cleanupSessions = [cookie, primaryCookie, peerCookie].filter(Boolean);
+  const cleanupSessions = [primaryCookie, peerCookie].filter(Boolean);
   const seen = new Set();
   for (const session of cleanupSessions) {
     if (seen.has(session)) continue;
