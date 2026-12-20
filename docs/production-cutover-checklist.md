@@ -24,7 +24,7 @@ This document describes a staged cutover. Updating this file or the Wrangler con
 
 ## Preview smoke-test hygiene
 
-The Preview workflow now creates two run-scoped test accounts, exercises direct messaging, and invokes `scripts/preview-cleanup.mjs` in an `always()` step. Cleanup is restricted to usernames derived from the current GitHub Actions run ID and the Preview D1 database ID. It removes dependent rows before deleting those exact test accounts. It never targets Production.
+The Preview workflow now creates two run-scoped test accounts, exercises direct messaging, and cleans them in a `finally` block through a Preview-only authenticated route. The route is disabled in Production, accepts only the current `vcsmoke<run-id>` account and its matching `vcpeer<run-id>` account, and removes dependent rows before deleting those exact test accounts.
 
 ## Rollback
 
