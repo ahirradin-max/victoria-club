@@ -68,7 +68,7 @@ export async function legacyPasswordVerifier(user) {
   const seed = new TextEncoder().encode("victoria-club-password-verifier-v1:" + user.id + ":" + user.password_hash);
   const digest = new Uint8Array(await crypto.subtle.digest("SHA-256", seed));
   const serverSalt = b64url(digest.slice(0, 16));
-  const material = await crypto.subtle.importKey("raw", new TextEncoder().encode(user.password_hash), "PBKDF2", false, ["deriveBits"]);
+  const material = await crypto.subtle.importKey("raw", fromB64url(user.password_hash), "PBKDF2", false, ["deriveBits"]);
   const bits = await crypto.subtle.deriveBits({
     name: "PBKDF2", salt: fromB64url(serverSalt), iterations: 100000, hash: "SHA-256"
   }, material, 256);
