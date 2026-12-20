@@ -1,0 +1,73 @@
+name: Victoria Club Preview Deploy
+
+on:
+  push:
+    branches: [feature/d1-integration-preview]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: victoria-club-preview
+  cancel-in-progress: true
+
+jobs:
+  deploy-preview:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout preview branch
+        uses: actions/checkout@v4
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Install dependencies
+        run: npm install
+      - name: Validate code and tests
+        run: |
+          node --check src/index.js
+          node --check src/social.js
+          node --check src/d1-auth.js
+          node --check src/d1-social.js
+          node --check scripts/preview-smoke.mjs
+          node --check public/app.js
+          node --check public/social.js
+          node --test tests/*.test.js
+      - name: Deploy isolated Cloudflare preview Worker
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: cfd4d8d479a392b8055d0ce106d6eb1a
+        run: |
+          if [ -z "$CLOUDFLARE_API_TOKEN" ]; then
+            echo "::error::Missing repository secret CLOUDFLARE_API_TOKEN. Add a scoped Cloudflare API token with Workers Scripts edit and D1 access for the preview database."
+            exit 1
+          fi
+          npx wrangler deploy --config wrangler.preview.jsonc
+      - name: Smoke test Preview API, administration, and live game
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: cfd4d8d479a392b8055d0ce106d6eb1a
+          PREVIEW_BASE_URL: https://victoria-club-preview.victoria-club.workers.dev
+          GITHUB_RUN_ID: ${{ github.run_id }}
+        run: |
+          set -euo pipefail
+          export OWNER_SETUP_SECRET="$(openssl rand -hex 32)"
+          printf '%s' "$OWNER_SETUP_SECRET" | npx wrangler secret put OWNER_SETUP_SECRET --config wrangler.preview.jsonc
+          cleanup_owner_secret() {
+            curl --fail --silent --show-error --request DELETE \
+              "https://api.cloudflare.com/client/v4/accounts/$CLOUDFLARE_ACCOUNT_ID/workers/scripts/victoria-club-preview/secrets/OWNER_SETUP_SECRET" \
+              --header "Authorization: Bearer $CLOUDFLARE_API_TOKEN" \
+              --header "Content-Type: application/json" >/dev/null
+          }
+          trap 'cleanup_owner_secret || echo "::warning::Temporary Preview secret cleanup will be retried manually."' EXIT
+          node scripts/preview-smoke.mjs
+          cleanup_owner_secret
+          trap - EXIT
+          remaining_secrets="$(curl --fail --silent --show-error \
+            "https://api.cloudflare.com/client/v4/accounts/$CLOUDFLARE_ACCOUNT_ID/workers/scripts/victoria-club-preview/secrets" \
+            --header "Authorization: Bearer $CLOUDFLARE_API_TOKEN")"
+          if echo "$remaining_secrets" | grep -q "OWNER_SETUP_SECRET"; then
+            echo "::error::Temporary Owner setup secret was not removed."
+            exit 1
+          fi

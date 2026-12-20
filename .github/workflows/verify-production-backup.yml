@@ -1,0 +1,93 @@
+name: Verify Production D1 backup
+# Triggered on demand by a configuration commit after the export secret is added.
+
+on:
+  push:
+    branches: [feature/d1-integration-preview]
+    paths:
+      - .github/workflows/verify-production-backup.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  export-and-verify:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Export Production D1 through Cloudflare
+        id: export
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_D1_EXPORT_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: cfd4d8d479a392b8055d0ce106d6eb1a
+          D1_DATABASE_ID: a8257cf1-9ea5-4fbe-9b0f-42dde31f693f
+        run: |
+          set -euo pipefail
+          if [ -z "$CLOUDFLARE_API_TOKEN" ]; then
+            echo "::error::Add the CLOUDFLARE_D1_EXPORT_TOKEN repository secret before running this workflow."
+            exit 1
+          fi
+          response="$(curl --fail --silent --show-error \
+            --request POST \
+            "https://api.cloudflare.com/client/v4/accounts/$CLOUDFLARE_ACCOUNT_ID/d1/database/$D1_DATABASE_ID/export" \
+            --header "Authorization: Bearer $CLOUDFLARE_API_TOKEN" \
+            --header "Content-Type: application/json" \
+            --data '{"output_format":"polling"}')"
+          echo "$response" | jq -e '.success == true and .result.status == "complete"' >/dev/null
+          filename="$(echo "$response" | jq -r '.result.result.filename')"
+          signed_url="$(echo "$response" | jq -r '.result.result.signed_url')"
+          test -n "$filename" && test -n "$signed_url"
+          mkdir -p backup
+          curl --fail --location --silent --show-error "$signed_url" --output "backup/production-d1.sql"
+          test -s backup/production-d1.sql
+          echo "filename=$filename" >> "$GITHUB_OUTPUT"
+          echo "Downloaded Cloudflare export: $filename"
+          wc -c < backup/production-d1.sql | xargs echo "Downloaded bytes:"
+      - name: Validate SQL in isolated SQLite
+        run: |
+          python3 - <<'PY'
+          import sqlite3
+          from pathlib import Path
+
+          path = Path("backup/production-d1.sql")
+          sql = path.read_text(encoding="utf-8")
+          expected = {
+              "comments", "group_members", "groups", "posts", "reactions",
+              "sessions", "users", "vc_admin_audit", "vc_announcements",
+              "vc_direct_messages", "vc_groups", "vc_memberships", "vc_messages",
+              "vc_password_verifiers", "vc_sessions", "vc_users", "vc_wallet_ledger",
+          }
+          db = sqlite3.connect(":memory:")
+          db.executescript(sql)
+          integrity = db.execute("PRAGMA integrity_check").fetchone()[0]
+          if integrity != "ok":
+              raise SystemExit(f"integrity_check failed: {integrity}")
+          foreign_keys = db.execute("PRAGMA foreign_key_check").fetchall()
+          if foreign_keys:
+              raise SystemExit(f"foreign_key_check returned {len(foreign_keys)} issue(s)")
+          actual = {
+              row[0] for row in db.execute(
+                  "SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%' AND name != '_cf_KV'"
+              )
+          }
+          missing = sorted(expected - actual)
+          extra = sorted(actual - expected)
+          if missing or extra:
+              raise SystemExit(f"schema mismatch; missing={missing}; extra={extra}")
+          counts = {name: db.execute(f'SELECT COUNT(*) FROM "{name}"').fetchone()[0] for name in sorted(expected)}
+          print(f"SQLite integrity_check: {integrity}")
+          print(f"Foreign-key violations: {len(foreign_keys)}")
+          print(f"Expected application tables: {len(expected)} / found: {len(actual)}")
+          print(f"Total application rows: {sum(counts.values())}")
+          if any(counts.values()):
+              raise SystemExit("Production contains rows; refusing to publish the SQL artifact to GitHub Actions.")
+          print("All application tables are empty; safe to retain schema-only export as a workflow artifact.")
+          db.close()
+          PY
+      - name: Retain verified schema backup
+        uses: actions/upload-artifact@v4
+        with:
+          name: victoria-club-production-d1-backup
+          path: backup/production-d1.sql
+          if-no-files-found: error
+          retention-days: 30

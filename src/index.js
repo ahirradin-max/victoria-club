@@ -1,6 +1,9 @@
-import { ASSETS } from "./assets.js";
-
 import { DurableObject } from "cloudflare:workers";
+import { SocialHub } from "./social.js";
+import { handleD1Auth } from "./d1-auth.js";
+import { handleD1Social } from "./d1-social.js";
+
+export { SocialHub };
 
 const CODE_CHARS = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
 const WIN_LINES = [[0,1,2],[3,4,5],[6,7,8],[0,4,8],[2,4,6],[0,3,6],[1,4,7],[2,5,8]];
@@ -39,20 +42,8 @@ function publicRoom(room) {
   };
 }
 
-function serveStatic(url) {
-  const path = url.pathname === "/" ? "index.html" : (url.pathname.startsWith("/") ? url.pathname.slice(1) : url.pathname);
-  const content = ASSETS[path];
-  if (typeof content !== "string") return new Response("Not Found", { status: 404 });
-  const mime = path.endsWith(".html") ? "text/html; charset=utf-8"
-    : path.endsWith(".css") ? "text/css; charset=utf-8"
-    : path.endsWith(".js") ? "application/javascript; charset=utf-8"
-    : "text/plain; charset=utf-8";
-  return new Response(content, {
-    headers: {
-      "content-type": mime,
-      "cache-control": path.endsWith(".html") ? "no-cache" : "public, max-age=3600"
-    }
-  });
+function serveStatic(request, env) {
+  return env.ASSETS.fetch(request);
 }
 
 function safeSend(socket, payload) {
@@ -68,8 +59,35 @@ export default {
     const url = new URL(request.url);
     const path = url.pathname;
 
+    if (path.startsWith("/api/auth/")) {
+      const authPath = path.slice("/api/auth".length) || "/";
+      const response = await handleD1Auth(request, env, authPath);
+      if (response) return response;
+    }
+
+    if (path.startsWith("/api/social/")) {
+      if (env.D1_SOCIAL_ENABLED === "true") {
+        const socialPath = path.slice("/api/social".length) || "/";
+        return handleD1Social(request, env, socialPath);
+      }
+      const stub = env.SOCIAL.idFromName("global-social-hub");
+      const target = new URL(request.url);
+      target.pathname = path.slice("/api/social".length) || "/";
+      return env.SOCIAL.get(stub).fetch(new Request(target, request));
+    }
+
     if (path === "/health") {
       return json({ status: "ok", service: "victoria-club", platform: "cloudflare-workers" });
+    }
+
+    if (path === "/api/db/health" && request.method === "GET") {
+      if (!env.DB) return json({ status: "unavailable", database: "d1" }, 503);
+      try {
+        await env.DB.prepare("SELECT 1 AS ok").first();
+        return json({ status: "ok", database: "d1", binding: "DB" });
+      } catch {
+        return json({ status: "unavailable", database: "d1" }, 503);
+      }
     }
 
     if (path === "/api/rooms" && request.method === "POST") {
@@ -113,7 +131,7 @@ export default {
       return stub.fetch(new Request(target, request));
     }
 
-    return serveStatic(url);
+    return serveStatic(request, env);
   }
 };
 

@@ -1,0 +1,67 @@
+name: Victoria Club Production Deploy
+
+on:
+  push:
+    branches: [cloudflare-migration]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: victoria-club-production
+  cancel-in-progress: false
+
+jobs:
+  deploy-production:
+    runs-on: ubuntu-latest
+    environment: production
+    steps:
+      - name: Checkout release commit
+        uses: actions/checkout@v4
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Install dependencies
+        run: npm install
+      - name: Validate code and tests
+        run: |
+          set -euo pipefail
+          node --check src/index.js
+          node --check src/d1-auth.js
+          node --check src/d1-social.js
+          node --check public/app.js
+          node --check public/social.js
+          node --test tests/*.test.js
+          npx wrangler deploy --dry-run --config wrangler.jsonc
+      - name: Verify Production D1 is still empty
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: cfd4d8d479a392b8055d0ce106d6eb1a
+          D1_DATABASE_ID: a8257cf1-9ea5-4fbe-9b0f-42dde31f693f
+        run: |
+          set -euo pipefail
+          test -n "$CLOUDFLARE_API_TOKEN"
+          sql="SELECT (SELECT COUNT(*) FROM comments) AS comments, (SELECT COUNT(*) FROM group_members) AS group_members, (SELECT COUNT(*) FROM groups) AS groups, (SELECT COUNT(*) FROM posts) AS posts, (SELECT COUNT(*) FROM reactions) AS reactions, (SELECT COUNT(*) FROM sessions) AS sessions, (SELECT COUNT(*) FROM users) AS users, (SELECT COUNT(*) FROM vc_admin_audit) AS vc_admin_audit, (SELECT COUNT(*) FROM vc_announcements) AS vc_announcements, (SELECT COUNT(*) FROM vc_direct_messages) AS vc_direct_messages, (SELECT COUNT(*) FROM vc_groups) AS vc_groups, (SELECT COUNT(*) FROM vc_memberships) AS vc_memberships, (SELECT COUNT(*) FROM vc_messages) AS vc_messages, (SELECT COUNT(*) FROM vc_password_verifiers) AS vc_password_verifiers, (SELECT COUNT(*) FROM vc_sessions) AS vc_sessions, (SELECT COUNT(*) FROM vc_users) AS vc_users, (SELECT COUNT(*) FROM vc_wallet_ledger) AS vc_wallet_ledger"
+          payload="$(jq -n --arg sql "$sql" '{sql:$sql}')"
+          response="$(curl --fail --silent --show-error --request POST \
+            "https://api.cloudflare.com/client/v4/accounts/$CLOUDFLARE_ACCOUNT_ID/d1/database/$D1_DATABASE_ID/query" \
+            --header "Authorization: Bearer $CLOUDFLARE_API_TOKEN" \
+            --header "Content-Type: application/json" \
+            --data "$payload")"
+          echo "$response" | jq -e '.success == true' >/dev/null
+          echo "$response" | jq -r '.result[0].results[0] | to_entries[] | [.key, .value] | @tsv'
+          echo "$response" | jq -e '(.result[0].results[0] // {}) as $counts | ($counts | keys | length) == 17 and all($counts[]; . == 0)' >/dev/null
+          echo "Production preflight passed: all 17 application tables are empty."
+      - name: Deploy Production Worker
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: cfd4d8d479a392b8055d0ce106d6eb1a
+        run: npx wrangler deploy --config wrangler.jsonc
+      - name: Verify Production health and D1 binding
+        run: |
+          set -euo pipefail
+          base="https://victoria-club.victoria-club.workers.dev"
+          curl --fail --silent --show-error "$base/health" | jq -e '.status == "ok" and .service == "victoria-club"'
+          curl --fail --silent --show-error "$base/api/db/health" | jq -e '.status == "ok" and .database == "d1" and .binding == "DB"'

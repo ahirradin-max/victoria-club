@@ -1,0 +1,19 @@
+name: Victoria Club CI
+on:
+  pull_request:
+    branches: [cloudflare-migration]
+  push:
+    branches: [feature/social-platform, feature/d1-integration-preview]
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm install
+      - run: node --check src/index.js && node --check src/social.js && node --check src/d1-auth.js && node --check src/d1-social.js && node --check public/app.js && node --check public/social.js && node --check scripts/preview-smoke.mjs
+      - run: node --test tests/*.test.js
+      - run: npm run check
+      - run: npx wrangler deploy --dry-run --config wrangler.preview.jsonc
