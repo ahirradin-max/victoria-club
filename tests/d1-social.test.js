@@ -29,3 +29,22 @@ test("D1 social unknown paths return 404 after authentication",async()=>{
  const r=await handleD1Social(req("/not-a-route"),{DB},"/not-a-route");
  assert.equal(r.status,404);
 });
+
+test("D1 social join rejects cross-origin state changes",async()=>{
+ const user={id:"u-1",username:"member",display_name:"Member",coins:500,role:"member",banned:0,status:"active"};
+ let groupLookup=false;
+ const DB={prepare(sql){return {bind(){return this;},async first(){if(sql.includes("vc_sessions"))return user;if(sql.includes("vc_groups")){groupLookup=true;return {id:"ABCDEFGH"};}return null;}};}};
+ const request=req("/groups/ABCDEFGH/join","POST",{origin:"https://attacker.example","host":"preview.example"});
+ const response=await handleD1Social(request,{DB},"/groups/ABCDEFGH/join");
+ assert.equal(response.status,403);
+ assert.equal(groupLookup,false);
+});
+test("D1 social moderation rejects cross-origin state changes",async()=>{
+ const user={id:"admin-1",username:"admin",display_name:"Admin",coins:500,role:"admin",banned:0,status:"active"};
+ let targetLookup=false;
+ const DB={prepare(sql){return {bind(){return this;},async first(){if(sql.includes("vc_sessions"))return user;if(sql.includes("FROM vc_users WHERE id")){targetLookup=true;return {id:"123e4567-e89b-12d3-a456-426614174000",role:"member"};}return null;}};}};
+ const request=req("/admin/users/123e4567-e89b-12d3-a456-426614174000/ban","POST",{origin:"https://attacker.example"});
+ const response=await handleD1Social(request,{DB},"/admin/users/123e4567-e89b-12d3-a456-426614174000/ban");
+ assert.equal(response.status,403);
+ assert.equal(targetLookup,false);
+});
