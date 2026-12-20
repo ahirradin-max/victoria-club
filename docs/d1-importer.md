@@ -17,9 +17,10 @@
 2. Export and retain a read-only source manifest (counts and checksums) before import.
 3. Import one bounded page at a time; persist the returned cursor outside this module.
 4. Retry only with the same source page. Identical records are accepted; conflicting records stop the process.
-5. Verify per-table counts, stable IDs, foreign-key relationships, and each wallet balance against the ledger before any cutover.
-6. Do not initialize a second 500-coin balance for migrated users. The legacy `coins` value is copied as-is.
-7. Do not deploy this tooling to Production or use it for Production data without a separate explicit approval.
+5. Verify per-table counts, stable IDs, foreign-key relationships, and each wallet balance before any cutover.
+6. Legacy wallets began with an implicit 500-coin default; the legacy service did not record an opening ledger row. Reconcile each migrated user with `coins = 500 + SUM(legacy wallet_ledger.delta)` (not with the raw ledger sum). The legacy service currently records group-creation debits in that ledger; do not insert another opening 500-coin credit or overwrite the copied `coins` value.
+7. Keep this legacy reconciliation baseline for migrated accounts as new D1 ledger deltas are appended. Newly registered D1 accounts are different: they have an explicit `initial_balance` +500 ledger row, so their balance equals the ledger sum.
+8. Do not deploy this tooling to Production or use it for Production data without a separate explicit approval.
 
 ## Result
 Each call returns `received`, `inserted`, and `alreadyPresent`. This is a page-level report, not a complete migration certificate.
