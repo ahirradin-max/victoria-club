@@ -13,7 +13,7 @@ const TABLES = {
     columns: ["id","username","display_name","password_salt","password_hash","coins","role","banned","status","created_at","updated_at"],
     key: ["id"],
     map: r => ({ id:r.id, username:r.username, display_name:r.display_name, password_salt:r.password_salt, password_hash:r.password_hash, coins:r.coins, role:r.role, banned:r.banned, status:Number(r.banned) ? "suspended" : "active", created_at:r.created_at, updated_at:r.created_at }),
-    valid: r => str(r.id) && str(r.username) && str(r.display_name) && str(r.password_salt) && str(r.password_hash) && int(r.coins) && r.coins >= 0 && ["member","moderator","admin","super_admin","owner"].includes(r.role) && bit(r.banned) && int(r.created_at)
+    valid: r => str(r.id) && str(r.username) && str(r.display_name) && encodedBytes(r.password_salt, 16) && encodedBytes(r.password_hash, 32) && int(r.coins) && r.coins >= 0 && ["member","moderator","admin","super_admin","owner"].includes(r.role) && bit(r.banned) && int(r.created_at)
   },
   groups: {
     target:"vc_groups", columns:["id","name","description","owner_id","visibility","created_at"], key:["id"],
@@ -61,6 +61,10 @@ const fromB64url = value => Uint8Array.from(
   atob(value.replace(/-/g, "+").replace(/_/g, "/")),
   c => c.charCodeAt(0)
 );
+const encodedBytes = (value, length) => {
+  if (typeof value !== "string" || !/^[A-Za-z0-9_-]+$/.test(value)) return false;
+  try { return fromB64url(value).length === length; } catch { return false; }
+};
 
 export async function legacyPasswordVerifier(user) {
   // Preserve the original 310k PBKDF2 hash as the client-derived key, then
