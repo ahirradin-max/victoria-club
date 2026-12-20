@@ -2,6 +2,8 @@
   'use strict';
   const $ = s => document.querySelector(s);
   let user = null, authMode = 'login', activeGroup = null, chatTimer = null, lastMessageId = 0;
+  const roleRank = { member:0, moderator:1, admin:2, super_admin:3, owner:4 };
+  const roleNames = { member:'عضو', moderator:'ناظر', admin:'مدیر', super_admin:'مدیر ارشد', owner:'مالک' };
   const api = async (path, options = {}) => {
     const response = await fetch('/api/social' + path, {
       credentials: 'same-origin',
@@ -41,13 +43,14 @@
     $('#coin-count').innerHTML = user ? Number(user.coins).toLocaleString('fa-IR') + ' <small>سکه</small>' : '— <small>سکه</small>';
     $('#account-open').textContent = user ? 'حساب من' : 'ورود / ثبت‌نام';
     $('#account-cta').textContent = user ? 'حساب من' : 'ورود یا ساخت حساب';
+    $('#admin-open').hidden = !user || (roleRank[user.role] ?? 0) < roleRank.admin;
     syncAccountPanel();
   }
   async function loadMe() {
     try { const data = await api('/me'); user = data.user; }
     catch { user = null; }
     paintUser();
-    if (user) loadGroups();
+    if (user) { loadGroups(); checkOwnerSetup(); }
   }
   async function loadGroups(query = '') {
     if (!user) { $('#group-list').innerHTML = '<div class="empty-state">برای دیدن و پیوستن به گروه‌ها وارد حساب شو.</div>'; return; }
@@ -86,6 +89,66 @@
         $('#group-chat-feed').scrollTop = $('#group-chat-feed').scrollHeight;
       }
     } catch(e) { clearInterval(chatTimer); $('#group-chat-feed').innerHTML = '<div class="empty-state">'+escapeHtml(e.message)+'</div>'; }
+  }
+  async function loadAdminUsers(query = '') {
+    const data = await api('/admin/users?q=' + encodeURIComponent(query));
+    const actorRank = roleRank[user?.role] ?? 0;
+    $('#admin-user-list').innerHTML = data.users.map(target => {
+      const targetRank = roleRank[target.role] ?? 0;
+      const canBan = target.id !== user.id && target.role !== 'owner' && targetRank < actorRank;
+      const canRole = actorRank >= roleRank.super_admin && target.id !== user.id && target.role !== 'owner' && targetRank < actorRank;
+      const options = ['member','moderator','admin','super_admin'].filter(r => roleRank[r] < actorRank).map(r => '<option value="'+r+'" '+(target.role===r?'selected':'')+'>'+roleNames[r]+'</option>').join('');
+      return '<div class="admin-user-row"><div class="admin-user-meta"><b>'+escapeHtml(target.display_name || target.username)+'</b><span>@'+escapeHtml(target.username)+' · '+roleNames[target.role]+'</span><small>'+Number(target.coins).toLocaleString('fa-IR')+' سکه · '+(target.banned?'مسدود':'فعال')+'</small></div><div class="admin-user-actions">'+(canRole?'<select data-role-user="'+target.id+'">'+options+'</select>':'')+(canBan?'<button class="button button-outline" data-ban-user="'+target.id+'" data-banned="'+target.banned+'">'+(target.banned?'رفع مسدودی':'مسدودسازی')+'</button>':'')+'</div></div>';
+    }).join('') || '<div class="empty-state">کاربری پیدا نشد.</div>';
+  }
+  async function loadAnnouncements() {
+    const data = await api('/admin/announcements');
+    $('#announcement-list').innerHTML = (data.announcements || []).map(a => '<div class="announcement-item"><b>'+escapeHtml(a.title)+'</b><p>'+escapeHtml(a.body)+'</p></div>').join('') || '<div class="empty-state">هنوز اعلانی منتشر نشده.</div>';
+    $('#announcement-compose').hidden = (roleRank[user?.role] ?? 0) < roleRank.admin;
+  }
+  async function openAdmin() {
+    try {
+      const overview = await api('/admin/overview');
+      const s = overview.stats;
+      $('#admin-stats').innerHTML = [['کاربران',s.users],['مسدودشده',s.banned],['گروه‌ها',s.groups],['پیام‌ها',s.messages]].map(([label,value]) => '<div><b>'+Number(value).toLocaleString('fa-IR')+'</b><span>'+label+'</span></div>').join('');
+      await Promise.all([loadAdminUsers(),loadAnnouncements()]);
+      $('#admin-panel').hidden = false;
+      $('#admin-panel').scrollIntoView({behavior:'smooth',block:'center'});
+    } catch(e) { alert(e.message); }
+  }
+  $('#admin-open').addEventListener('click', openAdmin);
+  $('#admin-close').addEventListener('click', () => { $('#admin-panel').hidden = true; });
+  $('#admin-user-search-btn').addEventListener('click', () => loadAdminUsers($('#admin-user-search').value.trim()).catch(e=>alert(e.message)));
+  $('#admin-user-list').addEventListener('change', async e => {
+    const select = e.target.closest('[data-role-user]');
+    if (!select) return;
+    try { await api('/admin/users/'+select.dataset.roleUser+'/role',{method:'POST',body:JSON.stringify({role:select.value})}); await loadAdminUsers($('#admin-user-search').value.trim()); }
+    catch(err) { alert(err.message); }
+  });
+  $('#admin-user-list').addEventListener('click', async e => {
+    const button = e.target.closest('[data-ban-user]');
+    if (!button) return;
+    const action = button.dataset.banned === '1' ? 'unban' : 'ban';
+    try { await api('/admin/users/'+button.dataset.banUser+'/'+action,{method:'POST',body:JSON.stringify({reason:'اقدام از پنل مدیریت'})}); await loadAdminUsers($('#admin-user-search').value.trim()); }
+    catch(err) { alert(err.message); }
+  });
+  $('#announcement-submit').addEventListener('click', async () => {
+    const title=$('#announcement-title').value.trim(), body=$('#announcement-body').value.trim();
+    try { await api('/admin/announcements',{method:'POST',body:JSON.stringify({title,body})}); $('#announcement-title').value=''; $('#announcement-body').value=''; await loadAnnouncements(); }
+    catch(e) { alert(e.message); }
+  });
+  $('#owner-bootstrap-submit').addEventListener('click', async () => {
+    const button=$('#owner-bootstrap-submit'); button.disabled=true; $('#owner-bootstrap-error').textContent='';
+    try { await api('/owner/bootstrap',{method:'POST',body:JSON.stringify({setupSecret:$('#owner-setup-secret').value})}); user.role='owner'; paintUser(); $('#owner-bootstrap').hidden=true; alert('حساب تو حالا Owner است.'); }
+    catch(e) { $('#owner-bootstrap-error').textContent=e.message; }
+    finally { button.disabled=false; }
+  });
+  async function checkOwnerSetup() {
+    try {
+      const response=await fetch('/api/social/owner/status',{credentials:'same-origin'});
+      const data=await response.json();
+      $('#owner-bootstrap').hidden=!user || data.initialized || !data.configured;
+    } catch { $('#owner-bootstrap').hidden=true; }
   }
   $('#account-open').addEventListener('click', () => { setAuthMode('login'); show('account-modal'); });
   $('#account-cta').addEventListener('click', () => { setAuthMode('login'); show('account-modal'); });
