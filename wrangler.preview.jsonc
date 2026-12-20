@@ -26,5 +26,6 @@
     { "tag": "v1", "new_sqlite_classes": ["GameRoom"] },
     { "tag": "v2", "new_sqlite_classes": ["SocialHub"] }
   ],
+  "vars": { "D1_SOCIAL_ENABLED": "true" },
   "observability": { "enabled": true }
 }
