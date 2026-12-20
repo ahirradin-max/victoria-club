@@ -1,5 +1,6 @@
 import { DurableObject } from "cloudflare:workers";
 import { SocialHub } from "./social.js";
+import { handleD1Auth } from "./d1-auth.js";
 
 export { SocialHub };
 
@@ -56,6 +57,12 @@ export default {
   async fetch(request, env) {
     const url = new URL(request.url);
     const path = url.pathname;
+
+    if (path.startsWith("/api/auth/")) {
+      const authPath = path.slice("/api/auth".length) || "/";
+      const response = await handleD1Auth(request, env, authPath);
+      if (response) return response;
+    }
 
     if (path.startsWith("/api/social/")) {
       const stub = env.SOCIAL.idFromName("global-social-hub");
