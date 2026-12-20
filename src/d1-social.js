@@ -64,7 +64,7 @@ export async function handleD1Social(request,env,path) {
   }return allow("GET, POST");
  }
  const gm=path.match(/^\/groups\/([A-Z0-9]{8})$/);
- if(gm){if(request.method!=="GET")return allow("GET");const g=await env.DB.prepare("SELECT id,name,description,owner_id,created_at FROM vc_groups WHERE id=?").bind(gm[1]).first();if(!g)return out({error:"گروه پیدا نشد."},404);const member=await env.DB.prepare("SELECT role FROM vc_memberships WHERE group_id=? AND user_id=?").bind(g.id,uid).first();return out({group:g,membership:member||null});}
+ if(gm){if(request.method!=="GET")return allow("GET");const g=await env.DB.prepare("SELECT id,name,description,owner_id,visibility,created_at FROM vc_groups WHERE id=?").bind(gm[1]).first();if(!g)return out({error:"گروه پیدا نشد."},404);const member=await env.DB.prepare("SELECT role FROM vc_memberships WHERE group_id=? AND user_id=?").bind(g.id,uid).first();if(g.visibility==="private"&&!member)return out({error:"این گروه خصوصی است و فقط اعضا می‌توانند آن را ببینند."},403);return out({group:g,membership:member||null});}
  const join=path.match(/^\/groups\/([A-Z0-9]{8})\/join$/);
  if(join){if(request.method!=="POST")return allow("POST");if(!originOK(request))return out({error:"مبدأ درخواست معتبر نیست."},403);const g=await env.DB.prepare("SELECT id FROM vc_groups WHERE id=? AND visibility='public'").bind(join[1]).first();if(!g)return out({error:"گروه پیدا نشد."},404);await env.DB.prepare("INSERT OR IGNORE INTO vc_memberships(group_id,user_id,role,joined_at) VALUES(?,?,'member',?)").bind(g.id,uid,Date.now()).run();return out({ok:true});}
  const gc=path.match(/^\/groups\/([A-Z0-9]{8})\/messages$/);
