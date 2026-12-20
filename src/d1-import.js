@@ -93,7 +93,7 @@ export async function importLegacyPage(env, table, rows) {
     const placeholders = page.columns.map(()=>"?").join(",");
     const values = page.columns.map(c=>row[c]);
     return env.DB.prepare(
-      "INSERT OR IGNORE INTO " + page.target + " (" + page.columns.join(",") + ") VALUES (" + placeholders + ")"
+      "INSERT INTO " + page.target + " (" + page.columns.join(",") + ") VALUES (" + placeholders + ") ON CONFLICT(" + page.keys.join(",") + ") DO NOTHING"
     ).bind(...values);
   });
   const results = await env.DB.batch(statements);
@@ -111,7 +111,7 @@ export async function importLegacyPage(env, table, rows) {
         throw new Error("Import conflict detected in " + table + " for key " + page.keys.map(k=>row[k]).join("/"));
       }
     }
-    if (!Number(results?.[page.rows.indexOf(row)]?.meta?.changes || 0)) alreadyPresent++;
+    if (!Number(results?.[page.rows.findIndex(candidate => candidate === row)]?.meta?.changes || 0)) alreadyPresent++;
   }
   return { table, received:page.rows.length, inserted, alreadyPresent };
 }
