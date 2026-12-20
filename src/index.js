@@ -1,6 +1,5 @@
-import { ASSETS } from "./assets.js";
-
 import { DurableObject } from "cloudflare:workers";
+import { SocialHub } from "./social.js";
 
 const CODE_CHARS = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
 const WIN_LINES = [[0,1,2],[3,4,5],[6,7,8],[0,4,8],[2,4,6],[0,3,6],[1,4,7],[2,5,8]];
@@ -39,20 +38,8 @@ function publicRoom(room) {
   };
 }
 
-function serveStatic(url) {
-  const path = url.pathname === "/" ? "index.html" : (url.pathname.startsWith("/") ? url.pathname.slice(1) : url.pathname);
-  const content = ASSETS[path];
-  if (typeof content !== "string") return new Response("Not Found", { status: 404 });
-  const mime = path.endsWith(".html") ? "text/html; charset=utf-8"
-    : path.endsWith(".css") ? "text/css; charset=utf-8"
-    : path.endsWith(".js") ? "application/javascript; charset=utf-8"
-    : "text/plain; charset=utf-8";
-  return new Response(content, {
-    headers: {
-      "content-type": mime,
-      "cache-control": path.endsWith(".html") ? "no-cache" : "public, max-age=3600"
-    }
-  });
+function serveStatic(request, env) {
+  return env.ASSETS.fetch(request);
 }
 
 function safeSend(socket, payload) {
@@ -67,6 +54,13 @@ export default {
   async fetch(request, env) {
     const url = new URL(request.url);
     const path = url.pathname;
+
+    if (path.startsWith("/api/social/")) {
+      const stub = env.SOCIAL.idFromName("global-social-hub");
+      const target = new URL(request.url);
+      target.pathname = path.slice("/api/social".length) || "/";
+      return env.SOCIAL.get(stub).fetch(new Request(target, request));
+    }
 
     if (path === "/health") {
       return json({ status: "ok", service: "victoria-club", platform: "cloudflare-workers" });
@@ -113,7 +107,7 @@ export default {
       return stub.fetch(new Request(target, request));
     }
 
-    return serveStatic(url);
+    return serveStatic(request, env);
   }
 };
 
