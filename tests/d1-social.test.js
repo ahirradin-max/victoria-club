@@ -131,19 +131,18 @@ test("D1 direct messages reject unavailable or banned recipients",async()=>{
 });
 
 
-test("Preview smoke cleanup deletes only the authenticated run-scoped smoke accounts",async()=>{
+test("Preview smoke cleanup deletes only the authenticated run-scoped account",async()=>{
  const actor={id:"123e4567-e89b-12d3-a456-426614174001",username:"vcsmoke123456",display_name:"Smoke",coins:250,role:"member",banned:0,status:"active"};
- const peer={id:"123e4567-e89b-12d3-a456-426614174002"};
  let statements=[];
- const DB={prepare(sql){return {sql,values:[],bind(...values){this.values=values;return this;},async first(){if(sql.includes("vc_sessions"))return actor;if(sql.includes("SELECT id FROM vc_users WHERE username"))return peer;return null;}};},async batch(items){statements=items;return items.map(()=>({meta:{changes:1}}));}};
+ const DB={prepare(sql){return {sql,values:[],bind(...values){this.values=values;return this;},async first(){return sql.includes("vc_sessions")?actor:null;}};},async batch(items){statements=items;return items.map(()=>({meta:{changes:1}}));}};
  const request=req("/__smoke_cleanup","POST",{"content-type":"application/json",origin:"https://preview.example"});
- request.json=async()=>({peerUsername:"vcpeer123456"});
  const response=await handleD1Social(request,{DB,PREVIEW_SMOKE_CLEANUP_ENABLED:"true"},"/__smoke_cleanup");
  assert.equal(response.status,200);
  assert.equal(statements.length,10);
- assert.deepEqual(statements[0].values,[actor.id,peer.id,actor.id,peer.id]);
- assert.deepEqual(statements[9].values,[actor.id,peer.id]);
+ assert.deepEqual(statements[0].values,[actor.id,actor.id]);
+ assert.deepEqual(statements[9].values,[actor.id]);
 });
+
 
 test("Preview smoke cleanup refuses ordinary accounts",async()=>{
  const actor={id:"u-1",username:"ordinary-user",display_name:"User",coins:500,role:"member",banned:0,status:"active"};
