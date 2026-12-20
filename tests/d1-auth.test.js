@@ -67,8 +67,9 @@ test("registration accepts Persian display names while keeping usernames English
   assert.equal(batches[0].length, 4);
   assert.equal(batches[0][0].values[2], "اهیر ویکتوریا");
   assert.equal(batches[0][0].values[3], passwordSalt);
-  assert.equal(batches[0][0].values[4], passwordKey);
   const verifier = batches[0][3].values;
+  assert.equal(batches[0][0].values[4], verifier[2]);
+  assert.notEqual(batches[0][0].values[4], passwordKey);
   const material = await crypto.subtle.importKey("raw", Buffer.from(passwordKey, "base64url"), "PBKDF2", false, ["deriveBits"]);
   const bits = await crypto.subtle.deriveBits({ name: "PBKDF2", salt: Buffer.from(verifier[1], "base64url"), iterations: 100000, hash: "SHA-256" }, material, 256);
   assert.equal(verifier[2], Buffer.from(bits).toString("base64url"));
