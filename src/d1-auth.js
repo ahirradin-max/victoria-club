@@ -84,7 +84,7 @@ function publicUser(user) {
 }
 
 export async function handleD1Auth(request, env, path) {
-  if (!env.DB) return json({ error: "پایگاه داده در محیط Preview در دسترس نیست." }, 503);
+  if (!env.DB) return json({ error: "پایگاه داده در دسترس نیست." }, 503);
   if (!["/register", "/login", "/logout", "/me", "/challenge"].includes(path)) return null;
 
   if (path === "/challenge" && request.method === "GET") {
