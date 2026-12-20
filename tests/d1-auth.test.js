@@ -41,3 +41,41 @@ test("auth endpoints reject unsupported methods", async () => {
   assert.equal(response.status, 405);
   assert.equal(response.headers.get("allow"), "POST");
 });
+
+
+test("registration accepts Persian display names while keeping usernames English-only", async () => {
+  const batches = [];
+  const DB = {
+    prepare(sql) {
+      return {
+        bind(...values) { return { sql, values }; }
+      };
+    },
+    async batch(statements) { batches.push(statements); return []; }
+  };
+  const response = await handleD1Auth(
+    request("/register", "POST", { "content-type": "application/json" },
+      JSON.stringify({ username: "Ahir_19", displayName: "اهیر ویکتوریا", password: "a-secure-test-password" })),
+    { DB },
+    "/register"
+  );
+  assert.equal(response.status, 201);
+  const payload = await response.json();
+  assert.equal(payload.user.username, "Ahir_19");
+  assert.equal(payload.user.displayName, "اهیر ویکتوریا");
+  assert.equal(batches.length, 1);
+  assert.equal(batches[0].length, 3);
+  assert.equal(batches[0][0].values[2], "اهیر ویکتوریا");
+  assert.match(response.headers.get("set-cookie"), /^vc_d1_session=/);
+});
+
+test("registration rejects Persian usernames", async () => {
+  const DB = { prepare() { throw new Error("DB should not be queried"); } };
+  const response = await handleD1Auth(
+    request("/register", "POST", { "content-type": "application/json" },
+      JSON.stringify({ username: "اهیر", displayName: "اهیر", password: "a-secure-test-password" })),
+    { DB },
+    "/register"
+  );
+  assert.equal(response.status, 400);
+});
