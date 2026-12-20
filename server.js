@@ -36,6 +36,7 @@ function publicRoom(room) {
     status: room.status,
     hostId: room.hostId,
     players: room.players.map((p, index) => ({
+      id: p.id,
       name: p.name,
       avatar: p.avatar,
       connected: p.connected,
@@ -100,9 +101,12 @@ io.on('connection', socket => {
     if (!room) return callback({ error: 'میزی با این کد پیدا نشد.' });
 
     const existing = room.players.find(player => player.name.toLocaleLowerCase() === name.toLocaleLowerCase());
-    if (existing && !existing.connected && room.status !== 'playing') {
+    if (existing && !existing.connected) {
+      const previousId = existing.id;
       existing.id = socket.id;
       existing.connected = true;
+      if (room.turn === previousId) room.turn = socket.id;
+      if (room.winner === previousId) room.winner = socket.id;
     } else {
       if (room.status !== 'waiting') return callback({ error: 'این بازی شروع شده است.' });
       if (room.players.length >= 2) return callback({ error: 'ظرفیت میز تکمیل است.' });
@@ -186,7 +190,12 @@ function leaveCurrentRoom(socket) {
   if (!room) return;
   const player = room.players.find(item => item.id === socket.id);
   if (player) player.connected = false;
+  if (room.hostId === socket.id) {
+    const nextHost = room.players.find(item => item.connected);
+    if (nextHost) room.hostId = nextHost.id;
+  }
   room.lastActivity = Date.now();
+  socket.leave(code);
   emitRoom(room);
   finishRoomIfEmpty(room);
   delete socket.data.roomCode;
