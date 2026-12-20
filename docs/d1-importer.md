@@ -4,7 +4,7 @@
 - The importer is a library module, not an HTTP endpoint and not mounted by the Worker router.
 - It accepts only the eight fixed legacy SocialHub tables; table and column identifiers are never caller-controlled SQL.
 - Each page is limited to 25 rows and validated against a fixed schema before any write.
-- It uses prepared statements and `INSERT OR IGNORE`; it never updates or deletes existing D1 rows.
+- It uses prepared statements and a primary-key-specific `ON CONFLICT(... ) DO NOTHING`; unrelated unique/FK/check violations abort the D1 batch instead of being silently ignored. It never updates or deletes existing D1 rows.
 - After each batch, every row is read back and compared field-by-field. A conflicting existing primary key aborts the import.
 - It preserves explicit integer IDs, wallet ledger references, password salts/hashes, and stable user IDs. It does not import sessions or plaintext passwords.
 - The module does not read Production. The legacy export source must be separately authorized and supplied by an operator.
