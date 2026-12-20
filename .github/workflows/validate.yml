@@ -1,0 +1,17 @@
+name: Victoria Club CI
+on:
+  pull_request:
+    branches: [cloudflare-migration]
+  push:
+    branches: [feature/social-platform]
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm install
+      - run: npm run check
