@@ -20,7 +20,7 @@ async function rateLimited(env,table,userId) {
 export async function handleD1Social(request,env,path) {
  if(!env.DB) return out({error:"پایگاه داده در دسترس نیست."},503);
  const url=new URL(request.url);
- if(["/register","/login","/logout"].includes(path)) return handleD1Auth(request,env,path);
+ if(["/register","/login","/logout","/challenge"].includes(path)) return handleD1Auth(request,env,path);
  if(path==="/owner/status"){if(request.method!=="GET")return allow("GET");const r=await env.DB.prepare("SELECT COUNT(*) n FROM vc_users WHERE role='owner'").first();return out({configured:!!env.OWNER_SETUP_SECRET,initialized:Number(r?.n||0)>0});}
  const user=await getD1User(request,env);
  if(!user)return out({error:"برای ادامه وارد حساب کاربری شو."},401);
