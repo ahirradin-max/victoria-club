@@ -95,3 +95,37 @@ test("private group details remain visible to members",async()=>{
  assert.equal(response.status,200);
  assert.equal((await response.json()).group.visibility,"private");
 });
+
+
+test("D1 direct messages can be sent and read by the conversation participant",async()=>{
+ const actor={id:"u-1",username:"sender",display_name:"Sender",coins:500,role:"member",banned:0,status:"active"};
+ const recipientId="123e4567-e89b-12d3-a456-426614174000";
+ let inserted=null;
+ const DB={prepare(sql){return {sql,values:[],bind(...values){this.values=values;return this;},
+  async first(){if(sql.includes("vc_sessions"))return actor;if(sql.includes("SELECT id FROM vc_users"))return {id:recipientId,banned:0};return null;},
+  async all(){if(sql.includes("FROM vc_direct_messages")&&sql.includes("id<?"))return {results:[{id:7,sender_id:actor.id,recipient_id:recipientId,body:"hello dm",created_at:10}]};return {results:[]};},
+  async run(){if(sql.includes("INSERT INTO vc_direct_messages"))inserted=this.values;return {meta:{changes:1}};}
+ };}};
+ const send=req("/dm/"+recipientId+"/messages","POST",{"content-type":"application/json",origin:"https://preview.example"});
+ send.json=async()=>({message:"hello dm"});
+ const sent=await handleD1Social(send,{DB},"/dm/"+recipientId+"/messages");
+ assert.equal(sent.status,201);
+ assert.deepEqual(inserted,[actor.id,recipientId,"hello dm",inserted?.[3]]);
+ const read=await handleD1Social(req("/dm/"+recipientId+"/messages"),{DB},"/dm/"+recipientId+"/messages");
+ assert.equal(read.status,200);
+ assert.equal((await read.json()).messages[0].body,"hello dm");
+});
+
+test("D1 direct messages reject self-messaging",async()=>{
+ const actor={id:"u-1",username:"sender",display_name:"Sender",coins:500,role:"member",banned:0,status:"active"};
+ const DB={prepare(sql){return {bind(){return this;},async first(){return sql.includes("vc_sessions")?actor:null;}};}};
+ const response=await handleD1Social(req("/dm/"+actor.id+"/messages","POST"),{DB},"/dm/"+actor.id+"/messages");
+ assert.equal(response.status,400);
+});
+
+test("D1 direct messages reject unavailable or banned recipients",async()=>{
+ const actor={id:"u-1",username:"sender",display_name:"Sender",coins:500,role:"member",banned:0,status:"active"};
+ const DB={prepare(sql){return {bind(){return this;},async first(){if(sql.includes("vc_sessions"))return actor;if(sql.includes("SELECT id FROM vc_users"))return null;return null;}};}};
+ const response=await handleD1Social(req("/dm/123e4567-e89b-12d3-a456-426614174000/messages","POST"),{DB},"/dm/123e4567-e89b-12d3-a456-426614174000/messages");
+ assert.equal(response.status,404);
+});
