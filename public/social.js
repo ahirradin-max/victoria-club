@@ -160,13 +160,13 @@
     $('#auth-submit').disabled = true; $('#auth-error').textContent = '';
     try {
       const data = await api(authMode === 'login' ? '/login' : '/register', {method:'POST',body:JSON.stringify(body)});
-      user = data.user; paintUser(); hide('account-modal'); loadGroups();
+      user = data.user; paintUser(); hide('account-modal'); loadGroups(); checkOwnerSetup();
     } catch(e) { $('#auth-error').textContent = e.message; }
     finally { $('#auth-submit').disabled = false; }
   });
   $('#auth-logout').addEventListener('click', async () => {
     try { await api('/logout',{method:'POST'}); } catch {}
-    user = null; activeGroup = null; clearInterval(chatTimer); paintUser(); hide('account-modal'); loadGroups();
+    user = null; activeGroup = null; clearInterval(chatTimer); $('#owner-bootstrap').hidden = true; $('#admin-panel').hidden = true; paintUser(); hide('account-modal'); loadGroups();
   });
   $('#group-create-open').addEventListener('click', () => {
     if (!user) { setAuthMode('login'); show('account-modal'); return; }
