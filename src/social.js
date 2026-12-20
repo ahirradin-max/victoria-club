@@ -1,7 +1,7 @@
 import { DurableObject } from "cloudflare:workers";
 
-const json = (data, status = 200) => new Response(JSON.stringify(data), {
-  status, headers: { "content-type": "application/json; charset=utf-8", "cache-control": "no-store" }
+const json = (data, status = 200, extraHeaders = {}) => new Response(JSON.stringify(data), {
+  status, headers: { "content-type": "application/json; charset=utf-8", "cache-control": "no-store", ...extraHeaders }
 });
 const clean = (v, max = 40) => typeof v === "string" ? v.trim().replace(/[<>\\u0000-\\u001f]/g, "").slice(0, max) : "";
 const b64url = bytes => btoa(String.fromCharCode(...new Uint8Array(bytes))).replace(/\\+/g,"-").replace(/\\//g,"_").replace(/=+$/,"");
