@@ -6,7 +6,7 @@
 - Each page is limited to 25 rows and validated against a fixed schema before any write.
 - It uses prepared statements and a primary-key-specific `ON CONFLICT(... ) DO NOTHING`; unrelated unique/FK/check violations abort the D1 batch instead of being silently ignored. It never updates or deletes existing D1 rows.
 - After each batch, every row is read back and compared field-by-field. A conflicting existing primary key aborts the import.
-- It preserves explicit integer IDs, wallet ledger references, password salts/hashes, and stable user IDs. It does not import sessions or plaintext passwords.
+- It preserves explicit integer IDs, wallet ledger references, original client password salts, and stable user IDs. Legacy PBKDF2-SHA256/310,000 credentials are wrapped in a deterministic second PBKDF2-SHA256/100,000 verifier for the Worker; the raw legacy derived key is not stored. It does not import sessions or plaintext passwords.
 - The module does not read Production. The legacy export source must be separately authorized and supplied by an operator.
 
 ## Required import order
@@ -23,3 +23,11 @@
 
 ## Result
 Each call returns `received`, `inserted`, and `alreadyPresent`. This is a page-level report, not a complete migration certificate.
+
+## Password compatibility
+
+- Browser registration and login derive the original PBKDF2-SHA256 key with 310,000 iterations, matching the legacy credential format.
+- Cloudflare Workers limits PBKDF2 WebCrypto derivation to 100,000 iterations. The Worker therefore applies a second PBKDF2-SHA256/100,000 layer using a per-user server salt.
+- D1 stores only the wrapped verifier in `vc_users.password_hash` and `vc_password_verifiers`; it does not store the client-derived key or plaintext password.
+- The importer deterministically creates the same wrapped verifier on retries, preserving existing users' ability to authenticate without weakening the legacy client-side work factor.
+- The `vc_password_verifiers` table must exist before importing users. Preview schema: `migrations/0003_password_verifiers.sql`.
