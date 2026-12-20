@@ -1,3 +1,5 @@
+import { ASSETS } from "./assets.js";
+
 import { DurableObject } from "cloudflare:workers";
 
 const CODE_CHARS = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
@@ -35,6 +37,22 @@ function publicRoom(room) {
     winner: room.winner,
     draw: room.draw
   };
+}
+
+function serveStatic(url) {
+  const path = url.pathname === "/" ? "index.html" : url.pathname.replace(/^\\//, "");
+  const content = ASSETS[path];
+  if (typeof content !== "string") return new Response("Not Found", { status: 404 });
+  const mime = path.endsWith(".html") ? "text/html; charset=utf-8"
+    : path.endsWith(".css") ? "text/css; charset=utf-8"
+    : path.endsWith(".js") ? "application/javascript; charset=utf-8"
+    : "text/plain; charset=utf-8";
+  return new Response(content, {
+    headers: {
+      "content-type": mime,
+      "cache-control": path.endsWith(".html") ? "no-cache" : "public, max-age=3600"
+    }
+  });
 }
 
 function safeSend(socket, payload) {
@@ -95,7 +113,7 @@ export default {
       return stub.fetch(new Request(target, request));
     }
 
-    return env.ASSETS.fetch(request);
+    return serveStatic(url);
   }
 };
 
