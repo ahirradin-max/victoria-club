@@ -2,6 +2,10 @@ name: Verify Production D1 backup
 # Triggered on demand by a configuration commit after the export secret is added.
 
 on:
+  push:
+    branches: [feature/d1-integration-preview]
+    paths:
+      - .github/workflows/verify-production-backup.yml
   workflow_dispatch:
 
 permissions:
