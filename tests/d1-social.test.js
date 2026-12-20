@@ -69,3 +69,29 @@ test("owner may grant super admin but not owner through role endpoint",async()=>
  assert.equal(response.status,200);
  assert.equal(assigned,"super_admin");
 });
+
+test("private group details are hidden from non-members",async()=>{
+ const user={id:"u-1",username:"member",display_name:"Member",coins:500,role:"member",banned:0,status:"active"};
+ let groupRead=false;
+ const DB={prepare(sql){return {sql,bind(){return this;},async first(){
+  if(sql.includes("FROM vc_sessions"))return user;
+  if(sql.includes("FROM vc_groups")){groupRead=true;return {id:"ABCDEFGH",name:"Private",description:"secret",owner_id:"u-2",visibility:"private",created_at:1};}
+  if(sql.includes("FROM vc_memberships"))return null;
+  return null;
+ }};}};
+ const response=await handleD1Social(req("/groups/ABCDEFGH"),{DB},"/groups/ABCDEFGH");
+ assert.equal(response.status,403);
+ assert.equal(groupRead,true);
+});
+test("private group details remain visible to members",async()=>{
+ const user={id:"u-1",username:"member",display_name:"Member",coins:500,role:"member",banned:0,status:"active"};
+ const DB={prepare(sql){return {sql,bind(){return this;},async first(){
+  if(sql.includes("FROM vc_sessions"))return user;
+  if(sql.includes("FROM vc_groups"))return {id:"ABCDEFGH",name:"Private",description:"secret",owner_id:"u-2",visibility:"private",created_at:1};
+  if(sql.includes("FROM vc_memberships"))return {role:"member"};
+  return null;
+ }};}};
+ const response=await handleD1Social(req("/groups/ABCDEFGH"),{DB},"/groups/ABCDEFGH");
+ assert.equal(response.status,200);
+ assert.equal((await response.json()).group.visibility,"private");
+});
