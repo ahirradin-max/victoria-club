@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { handleD1Social } from "../src/d1-social.js";
 
-const req=(path,method="GET",headers={})=>new Request("https://preview.example/api/social"+path,{method,headers});
+const req=(path,method="GET",headers={})=>new Request("https://preview.example/api/social"+path,{method,headers:{cookie:"vc_d1_session=test-session",...headers}});
 test("D1 social service fails closed without database",async()=>{
  const r=await handleD1Social(req("/groups"),{},"/groups");
  assert.equal(r.status,503);
