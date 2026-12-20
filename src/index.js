@@ -40,7 +40,7 @@ function publicRoom(room) {
 }
 
 function serveStatic(url) {
-  const path = url.pathname === "/" ? "index.html" : url.pathname.replace(/^\\//, "");
+  const path = url.pathname === "/" ? "index.html" : (url.pathname.startsWith("/") ? url.pathname.slice(1) : url.pathname);
   const content = ASSETS[path];
   if (typeof content !== "string") return new Response("Not Found", { status: 404 });
   const mime = path.endsWith(".html") ? "text/html; charset=utf-8"
