@@ -1,4 +1,3 @@
-import { pbkdf2Sync } from "node:crypto";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { handleD1Auth } from "../src/d1-auth.js";
@@ -46,17 +45,17 @@ test("auth endpoints reject unsupported methods", async () => {
 
 test("registration accepts Persian display names while keeping usernames English-only", async () => {
   const batches = [];
+  const passwordKey = Buffer.alloc(32, 7).toString("base64url");
+  const passwordSalt = Buffer.alloc(16, 5).toString("base64url");
   const DB = {
     prepare(sql) {
-      return {
-        bind(...values) { return { sql, values }; }
-      };
+      return { sql, bind(...values) { return { sql, values }; } };
     },
     async batch(statements) { batches.push(statements); return []; }
   };
   const response = await handleD1Auth(
     request("/register", "POST", { "content-type": "application/json" },
-      JSON.stringify({ username: "Ahir_19", displayName: "اهیر ویکتوریا", password: "a-secure-test-password" })),
+      JSON.stringify({ username: "Ahir_19", displayName: "اهیر ویکتوریا", passwordKey, passwordSalt })),
     { DB },
     "/register"
   );
@@ -65,12 +64,14 @@ test("registration accepts Persian display names while keeping usernames English
   assert.equal(payload.user.username, "Ahir_19");
   assert.equal(payload.user.displayName, "اهیر ویکتوریا");
   assert.equal(batches.length, 1);
-  assert.equal(batches[0].length, 3);
+  assert.equal(batches[0].length, 4);
   assert.equal(batches[0][0].values[2], "اهیر ویکتوریا");
-  assert.equal(
-    batches[0][0].values[4],
-    pbkdf2Sync("a-secure-test-password", Buffer.from(batches[0][0].values[3], "base64url"), 310000, 32, "sha256").toString("base64url")
-  );
+  assert.equal(batches[0][0].values[3], passwordSalt);
+  assert.equal(batches[0][0].values[4], passwordKey);
+  const verifier = batches[0][3].values;
+  const material = await crypto.subtle.importKey("raw", Buffer.from(passwordKey, "base64url"), "PBKDF2", false, ["deriveBits"]);
+  const bits = await crypto.subtle.deriveBits({ name: "PBKDF2", salt: Buffer.from(verifier[1], "base64url"), iterations: 100000, hash: "SHA-256" }, material, 256);
+  assert.equal(verifier[2], Buffer.from(bits).toString("base64url"));
   assert.match(response.headers.get("set-cookie"), /^vc_d1_session=/);
 });
 
@@ -83,4 +84,15 @@ test("registration rejects Persian usernames", async () => {
     "/register"
   );
   assert.equal(response.status, 400);
+});
+
+test("challenge returns the legacy-compatible client salt without revealing the verifier", async () => {
+  const salt = Buffer.alloc(16, 9).toString("base64url");
+  const DB = { prepare() { return { bind() { return this; }, async first() { return { password_salt: salt }; } }; } };
+  const response = await handleD1Auth(request("/challenge?username=Ahir_19", "GET"), { DB }, "/challenge");
+  assert.equal(response.status, 200);
+  const payload = await response.json();
+  assert.equal(payload.salt, salt);
+  assert.equal(payload.iterations, 310000);
+  assert.equal("password_hash" in payload, false);
 });
