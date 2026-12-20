@@ -4,6 +4,14 @@ const json = (data, status = 200, extraHeaders = {}) => new Response(JSON.string
   status, headers: { "content-type": "application/json; charset=utf-8", "cache-control": "no-store", ...extraHeaders }
 });
 const clean = (v, max = 40) => typeof v === "string" ? v.trim().replace(/[<>\u0000-\u001f]/g, "").slice(0, max) : "";
+const constantTimeEqual = (left, right) => {
+  if (typeof left !== "string" || typeof right !== "string") return false;
+  const a = new TextEncoder().encode(left), b = new TextEncoder().encode(right);
+  if (a.length !== b.length) return false;
+  let diff = 0;
+  for (let i = 0; i < a.length; i++) diff |= a[i] ^ b[i];
+  return diff === 0;
+};
 const b64url = bytes => btoa(String.fromCharCode(...new Uint8Array(bytes))).replace(/\+/g,"-").replace(/\//g,"_").replace(/=+$/,"");
 const fromB64url = value => Uint8Array.from(atob(value.replace(/-/g,"+").replace(/_/g,"/")), c => c.charCodeAt(0));
 
@@ -147,7 +155,7 @@ export class SocialHub extends DurableObject {
       const ownerCount = this.sql.exec("SELECT COUNT(*) AS n FROM users WHERE role='owner'").toArray()[0].n;
       if (ownerCount > 0) return json({error:"Owner قبلاً راه‌اندازی شده است."},409);
       if (typeof body?.setupSecret !== "string" || body.setupSecret.length < 32 ||
-          !crypto.subtle || body.setupSecret !== this.env.OWNER_SETUP_SECRET) {
+          !constantTimeEqual(body.setupSecret, this.env.OWNER_SETUP_SECRET)) {
         return json({error:"کلید راه‌اندازی معتبر نیست."},403);
       }
       this.sql.exec("UPDATE users SET role='owner' WHERE id=?", user.id);
