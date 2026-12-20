@@ -104,6 +104,7 @@ const peerRegistration = await request("/api/social/register", {
   method: "POST", authenticated: false,
   body: { username: peerUsername, passwordSalt: peerSalt, passwordKey: peerKey, displayName: "Smoke Peer" }
 });
+peerCookie = cookie;
 cookie = primaryCookie;
 assert.equal(peerRegistration.response.status, 201, JSON.stringify(peerRegistration.payload));
 const peerId = peerRegistration.payload.user.id;
@@ -142,9 +143,15 @@ console.log(JSON.stringify({
 } finally {
   if (cookie || primaryCookie || peerCookie) {
     cookie = cookie || peerCookie || primaryCookie;
-    const cleanup = await request("/api/social/__smoke_cleanup", {
+    let cleanup = await request("/api/social/__smoke_cleanup", {
       method: "POST", body: { peerUsername: peerUsername || ("vcpeer" + runId).slice(0, 20) }
     });
+    if (cleanup.response.status !== 200 && peerCookie && cookie !== peerCookie) {
+      cookie = peerCookie;
+      cleanup = await request("/api/social/__smoke_cleanup", {
+        method: "POST", body: { peerUsername: peerUsername || ("vcpeer" + runId).slice(0, 20) }
+      });
+    }
     assert.equal(cleanup.response.status, 200, "Preview smoke cleanup failed: " + JSON.stringify(cleanup.payload));
   }
 }
