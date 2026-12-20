@@ -25,6 +25,30 @@ export async function handleD1Social(request,env,path) {
  const user=await getD1User(request,env);
  if(!user)return out({error:"برای ادامه وارد حساب کاربری شو."},401);
  const rank=ranks[user.role]??0, admin=rank>=2, uid=user.id;
+ if(path==="/__smoke_cleanup"){
+  if(env.PREVIEW_SMOKE_CLEANUP_ENABLED!=="true")return out({error:"مسیر پیدا نشد."},404);
+  if(request.method!=="POST")return allow("POST");
+  if(!originOK(request))return out({error:"مبدأ درخواست معتبر نیست."},403);
+  const match=user.username.match(/^vcsmoke(\\d{1,12})$/);
+  if(!match)return out({error:"این حساب برای پاک‌سازی آزمایشی مجاز نیست."},403);
+  const b=await body(request),expectedPeer="vcpeer"+match[1];
+  if(b?.peerUsername!==expectedPeer)return out({error:"شناسه حساب آزمایشی معتبر نیست."},400);
+  const peer=await env.DB.prepare("SELECT id FROM vc_users WHERE username=? COLLATE NOCASE").bind(expectedPeer).first();
+  const ids=[uid,peer?.id||uid];
+  await env.DB.batch([
+   env.DB.prepare("DELETE FROM vc_direct_messages WHERE sender_id IN (?,?) OR recipient_id IN (?,?)").bind(...ids,...ids),
+   env.DB.prepare("DELETE FROM vc_messages WHERE sender_id IN (?,?)").bind(...ids),
+   env.DB.prepare("DELETE FROM vc_memberships WHERE user_id IN (?,?) OR group_id IN (SELECT id FROM vc_groups WHERE owner_id IN (?,?))").bind(...ids,...ids),
+   env.DB.prepare("DELETE FROM vc_groups WHERE owner_id IN (?,?)").bind(...ids),
+   env.DB.prepare("DELETE FROM vc_wallet_ledger WHERE user_id IN (?,?)").bind(...ids),
+   env.DB.prepare("DELETE FROM vc_sessions WHERE user_id IN (?,?)").bind(...ids),
+   env.DB.prepare("DELETE FROM vc_password_verifiers WHERE user_id IN (?,?)").bind(...ids),
+   env.DB.prepare("DELETE FROM vc_admin_audit WHERE actor_id IN (?,?) OR target_id IN (?,?)").bind(...ids,...ids),
+   env.DB.prepare("DELETE FROM vc_announcements WHERE author_id IN (?,?)").bind(...ids),
+   env.DB.prepare("DELETE FROM vc_users WHERE id IN (?,?)").bind(...ids)
+  ]);
+  return out({ok:true,cleaned:true});
+ }
  if(path==="/me"){if(request.method!=="GET")return allow("GET");return out({user:{id:uid,username:user.username,display_name:user.display_name,coins:user.coins,role:user.role,banned:user.banned}});}
  if(path==="/owner/bootstrap"){
   if(request.method!=="POST")return allow("POST");if(!originOK(request))return out({error:"مبدأ درخواست معتبر نیست."},403);
