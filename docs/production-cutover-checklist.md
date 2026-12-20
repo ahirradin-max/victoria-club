@@ -1,37 +1,38 @@
 # Production D1 Social cutover checklist
 
-This document describes a staged cutover. Editing this checklist or Wrangler config does **not** deploy a Worker or move data.
+This document records the staged cutover. The Production deployment changes Worker code/configuration only; it does not import, delete, or rewrite D1 application rows.
 
-## Verified state (2026-12-20)
+## Verified release state (2026-12-20)
 
-- Production Worker config in this branch binds D1 database `victoria-club-db` and sets `D1_SOCIAL_ENABLED=true`. A deployment of this config will route `/api/social/*` to the D1 router. The currently deployed Production Worker is still the older version and does not have a D1 binding.
-- Production D1 contains the additive `vc_*` Social schema. A fresh read-only count of all 17 application tables (legacy generic tables plus `vc_*`) returned zero rows in every table.
-- Cloudflare's Durable Object namespace inventory returned exactly three namespaces: Production `GameRoom`, Preview `GameRoom`, and Preview `SocialHub`. There is no Production `SocialHub` namespace in the current account.
-- All five versions in the Production Worker's deployment history were inspected. None declared a `SocialHub` class or a D1 binding; each declared only the `GameRoom` class. This corroborates that the current account has no deployed Production SocialHub Durable Object source to export.
-- The latest Production Worker version has the `OWNER_SETUP_SECRET` secret binding configured. Its value was not retrieved or exposed.
-- Preview's 10 `vc_*` tables were verified empty after smoke-test cleanup.
-- The earlier R2 backup attempt was not verified as a complete, readable data backup; the download returned `SignatureDoesNotMatch`. Do not describe that artifact as a verified data backup.
-- Evidence above is scoped to the current Cloudflare account and visible Worker deployment history. It cannot rule out data in an unrelated external service or a different Cloudflare account.
+- PR #2 was merged into `cloudflare-migration`.
+- Production deployment workflow run [50655261059](https://github.com/ahirradin-max/victoria-club/actions/runs/50655261059) completed successfully.
+- Active Production Worker version: `4f39bee5-d71b-4c2a-984c-48b5bb750c97` (100% rollout).
+- Worker `victoria-club` is live at https://victoria-club.victoria-club.workers.dev.
+- The deployed Worker has the `DB` binding to Production D1 `victoria-club-db`, `D1_SOCIAL_ENABLED=true`, the existing `ROOMS` binding, and static assets.
+- Post-deploy checks passed: `/health` returned the expected healthy service response and `/api/db/health` confirmed the live D1 binding.
+- A fresh read-only count after deployment confirmed all 17 Production application tables still contain zero rows. No Production application rows were imported, deleted, or modified by the cutover.
+- The Cloudflare polling export was downloaded and validated in isolated SQLite: all 17 expected application tables present, `PRAGMA integrity_check = ok`, no foreign-key violations. The schema-only artifact `victoria-club-production-d1-backup` (1,312 bytes) is retained in GitHub Actions for 30 days. It contains no application rows because the source tables were empty.
+- Preview regression passed: 41 unit tests and 26 integration checks covering auth, groups, wallet debit, chat, DMs, admin, announcements, and two-player WebSocket game flow.
+- Production `GameRoom` remains bound to the existing namespace. Wrangler's legacy migration entry was replaced with a declarative `exports` entry declaring its original SQLite storage backend; no DO data migration or namespace replacement was performed.
+- The existing `OWNER_SETUP_SECRET` value was not retrieved or exposed.
+- Evidence is scoped to the current Cloudflare account and visible Worker history. It cannot rule out data in an unrelated external service or a different Cloudflare account.
 
 ## Release blockers
 
-- Complete and retain a readable backup/export of Production D1, even though all 17 application tables currently contain zero rows; verify the artifact is readable and record its metadata.
-- Confirm the final Production route-parity and Preview end-to-end checks below.
-- Recheck Production table counts immediately before release to detect any intervening writes.
-- Production deployment and PR merge remain gated on explicit release approval.
+No remaining blocker was identified for the cutover within the inspected Cloudflare account. If an external service or a different Cloudflare account contains legacy social data, that source is outside the inventory and must be reconciled separately before relying on it.
 
-## Required order
+## Completed cutover sequence
 
-1. Preserve a readable backup/export of Production D1 and retain its manifest. Verify the file is readable; record the zero-row inventory alongside it.
-2. Record the current-account Durable Object namespace inventory and Production Worker version/binding inspection as evidence that no Production SocialHub namespace was deployed here.
-3. Confirm additive migrations `0002_victoria_social_compat.sql` and `0003_password_verifiers.sql` are applied to `victoria-club-db`. They create `vc_*` tables and indexes; they do not replace legacy generic tables.
-4. Verify expected tables/indexes and run available schema and foreign-key checks.
-5. Confirm the existing Production Worker secret binding `OWNER_SETUP_SECRET` remains configured. Do not retrieve or print its value.
-6. Confirm the D1 binding and `D1_SOCIAL_ENABLED=true` in the exact release configuration. Note that this branch config is a cutover config; the currently deployed Production Worker does not yet have the D1 binding.
-7. Recheck all Production application-table counts and complete Preview regression tests.
-8. Only after backup, reconciliation, parity checks, and explicit release approval, deploy the Worker.
-9. Verify `/health`, `/api/db/health`, registration, login, session invalidation, groups, wallet accounting, private-group authorization, direct messages, moderation, and owner bootstrap.
-10. Keep the existing Worker version and all D1 tables intact during the rollback window; retire anything only by a separate decision.
+1. Exported Production D1 through Cloudflare's polling export API and retained the readable SQL artifact.
+2. Executed the export in isolated SQLite; verified all 17 tables, integrity, foreign keys, and zero application rows.
+3. Inspected Production Durable Object namespaces and Worker deployment history; no Production `SocialHub` namespace/source was found in the current account.
+4. Confirmed additive migrations `0002_victoria_social_compat.sql` and `0003_password_verifiers.sql` are already represented in Production D1; existing generic tables were preserved.
+5. Kept the existing Production `OWNER_SETUP_SECRET` binding; its value was not read.
+6. Confirmed the release configuration binds Production D1 and sets `D1_SOCIAL_ENABLED=true`.
+7. Rechecked all 17 Production application-table counts immediately before deployment; all were zero. Preview regression passed.
+8. Deployed the Worker after explicit release approval. The first attempt was safely blocked by an incorrect D1 token and a duplicate legacy DO migration declaration; both were corrected before the successful deployment.
+9. Verified `/health` and `/api/db/health` after deployment. Rechecked all 17 Production table counts afterward; all remained zero.
+10. Kept the existing Worker version history and all D1 tables intact.
 
 ## Preview smoke-test hygiene
 
@@ -39,4 +40,4 @@ The Preview workflow creates run-scoped test accounts, exercises direct messagin
 
 ## Rollback
 
-Do not roll back by deleting D1 tables or data. Use the last known-good Worker version/deployment and verify its actual bindings before routing traffic back. The currently deployed Production Worker has only the `GameRoom` Durable Object binding and no D1 binding. Preserve `vc_*` tables for investigation.
+Do not roll back by deleting D1 tables or data. If needed, use the prior known-good Worker version/deployment after checking its actual bindings. Preserve the `vc_*` tables and all D1 rows for investigation; Worker code rollback does not roll back connected resource data.
