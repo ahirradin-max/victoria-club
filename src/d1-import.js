@@ -62,7 +62,7 @@ const fromB64url = value => Uint8Array.from(
   c => c.charCodeAt(0)
 );
 
-async function legacyPasswordVerifier(user) {
+export async function legacyPasswordVerifier(user) {
   // Preserve the original 310k PBKDF2 hash as the client-derived key, then
   // wrap it in a Workers-compatible 100k PBKDF2 verifier with a stable salt.
   const seed = new TextEncoder().encode("victoria-club-password-verifier-v1:" + user.id + ":" + user.password_hash);
