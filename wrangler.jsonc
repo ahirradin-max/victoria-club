@@ -21,6 +21,9 @@
       { "name": "ROOMS", "class_name": "GameRoom" }
     ]
   },
+  "exports": {
+    "GameRoom": { "type": "durable-object", "storage": "sqlite" }
+  },
   "vars": { "D1_SOCIAL_ENABLED": "true" },
   "observability": { "enabled": true }
 }
