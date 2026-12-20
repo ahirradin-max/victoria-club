@@ -11,11 +11,13 @@
   },
   "durable_objects": {
     "bindings": [
-      { "name": "ROOMS", "class_name": "GameRoom" }
+      { "name": "ROOMS", "class_name": "GameRoom" },
+      { "name": "SOCIAL", "class_name": "SocialHub" }
     ]
   },
   "migrations": [
-    { "tag": "v1", "new_sqlite_classes": ["GameRoom"] }
+    { "tag": "v1", "new_sqlite_classes": ["GameRoom"] },
+    { "tag": "v2", "new_sqlite_classes": ["SocialHub"] }
   ],
   "observability": { "enabled": true }
 }
