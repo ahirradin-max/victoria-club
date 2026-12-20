@@ -55,7 +55,19 @@ jobs:
           export OWNER_SETUP_SECRET="$(openssl rand -hex 32)"
           printf '%s' "$OWNER_SETUP_SECRET" | npx wrangler secret put OWNER_SETUP_SECRET --config wrangler.preview.jsonc
           cleanup_owner_secret() {
-            npx wrangler secret delete OWNER_SETUP_SECRET --config wrangler.preview.jsonc --force >/dev/null 2>&1 || true
+            curl --fail --silent --show-error --request DELETE \
+              "https://api.cloudflare.com/client/v4/accounts/$CLOUDFLARE_ACCOUNT_ID/workers/scripts/victoria-club-preview/secrets/OWNER_SETUP_SECRET" \
+              --header "Authorization: Bearer $CLOUDFLARE_API_TOKEN" \
+              --header "Content-Type: application/json" >/dev/null
           }
-          trap cleanup_owner_secret EXIT
+          trap 'cleanup_owner_secret || echo "::warning::Temporary Preview secret cleanup will be retried manually."' EXIT
           node scripts/preview-smoke.mjs
+          cleanup_owner_secret
+          trap - EXIT
+          remaining_secrets="$(curl --fail --silent --show-error \
+            "https://api.cloudflare.com/client/v4/accounts/$CLOUDFLARE_ACCOUNT_ID/workers/scripts/victoria-club-preview/secrets" \
+            --header "Authorization: Bearer $CLOUDFLARE_API_TOKEN")"
+          if echo "$remaining_secrets" | grep -q "OWNER_SETUP_SECRET"; then
+            echo "::error::Temporary Owner setup secret was not removed."
+            exit 1
+          fi
