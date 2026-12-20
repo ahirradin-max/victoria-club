@@ -1,4 +1,5 @@
 name: Verify Production D1 backup
+# Triggered on demand by a configuration commit after the export secret is added.
 
 on:
   workflow_dispatch:
