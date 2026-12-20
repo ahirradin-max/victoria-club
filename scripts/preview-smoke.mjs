@@ -208,9 +208,47 @@ assert.deepEqual(finished.room.board.slice(0, 3), ["X", "X", "X"]);
 host.socket.close();
 guest.socket.close();
 
+
+assert.ok(process.env.OWNER_SETUP_SECRET && process.env.OWNER_SETUP_SECRET.length >= 32,
+  "Preview workflow must provide a temporary Owner setup secret");
+cookie = primaryCookie;
+const ownerBootstrap = await request("/api/social/owner/bootstrap", {
+  method: "POST", body: { setupSecret: process.env.OWNER_SETUP_SECRET }
+});
+assert.equal(ownerBootstrap.response.status, 200, JSON.stringify(ownerBootstrap.payload));
+assert.equal(ownerBootstrap.payload.role, "owner");
+const ownerStatus = await request("/api/social/owner/status", { authenticated: false });
+assert.equal(ownerStatus.response.status, 200, JSON.stringify(ownerStatus.payload));
+assert.equal(ownerStatus.payload.initialized, true);
+const adminOverview = await request("/api/social/admin/overview");
+assert.equal(adminOverview.response.status, 200, JSON.stringify(adminOverview.payload));
+assert.ok(adminOverview.payload.stats.users >= 2);
+const adminUsers = await request("/api/social/admin/users");
+assert.equal(adminUsers.response.status, 200, JSON.stringify(adminUsers.payload));
+assert.ok(adminUsers.payload.users.some(u => u.id === peerId));
+const banPeer = await request("/api/social/admin/users/" + encodeURIComponent(peerId) + "/ban", { method: "POST" });
+assert.equal(banPeer.response.status, 200, JSON.stringify(banPeer.payload));
+cookie = peerCookie;
+const bannedMe = await request("/api/social/me");
+assert.equal(bannedMe.response.status, 401, JSON.stringify(bannedMe.payload));
+cookie = primaryCookie;
+const unbanPeer = await request("/api/social/admin/users/" + encodeURIComponent(peerId) + "/unban", { method: "POST" });
+assert.equal(unbanPeer.response.status, 200, JSON.stringify(unbanPeer.payload));
+const grantRole = await request("/api/social/admin/users/" + encodeURIComponent(peerId) + "/role", {
+  method: "POST", body: { role: "super_admin" }
+});
+assert.equal(grantRole.response.status, 200, JSON.stringify(grantRole.payload));
+const announcement = await request("/api/social/admin/announcements", {
+  method: "POST", body: { title: "Preview admin smoke", body: "Temporary integration test announcement" }
+});
+assert.equal(announcement.response.status, 201, JSON.stringify(announcement.payload));
+const announcements = await request("/api/social/admin/announcements");
+assert.equal(announcements.response.status, 200, JSON.stringify(announcements.payload));
+assert.ok(announcements.payload.announcements.some(a => a.title === "Preview admin smoke"));
+
 console.log(JSON.stringify({
   ok: true, username, groupId,
-  checks: ["health", "D1 health", "register", "session", "me", "group creation", "250 coin debit", "owner membership", "send message", "read message", "wallet balance", "direct message send/read", "DM conversations", "logout", "login", "room creation", "two-player WebSocket join", "game start", "alternating moves", "win detection"]
+  checks: ["health", "D1 health", "register", "session", "me", "group creation", "250 coin debit", "owner membership", "send message", "read message", "wallet balance", "direct message send/read", "DM conversations", "logout", "login", "room creation", "two-player WebSocket join", "game start", "alternating moves", "win detection", "Owner bootstrap", "admin overview", "admin user list", "ban and unban", "role assignment", "announcement publish/read"]
 }, null, 2));
 } finally {
   const cleanupSessions = [primaryCookie, peerCookie].filter(Boolean);
