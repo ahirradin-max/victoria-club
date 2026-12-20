@@ -1,18 +1,14 @@
 {
   "name": "victoria-club",
-  "version": "2.0.0",
+  "version": "3.0.0",
   "private": true,
-  "description": "Victoria Club — private online game rooms for friends",
-  "main": "server.js",
+  "description": "Victoria Club — private online game rooms on Cloudflare Workers",
   "scripts": {
-    "start": "node server.js",
-    "dev": "node --watch server.js"
+    "dev": "wrangler dev",
+    "deploy": "wrangler deploy",
+    "typecheck": "wrangler types"
   },
-  "engines": {
-    "node": ">=20"
-  },
-  "dependencies": {
-    "express": "^4.21.2",
-    "socket.io": "^4.8.1"
+  "devDependencies": {
+    "wrangler": "^4.50.0"
   }
 }
