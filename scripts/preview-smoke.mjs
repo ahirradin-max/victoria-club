@@ -4,6 +4,7 @@ const base = process.env.PREVIEW_BASE_URL || "https://victoria-club-preview.vict
 const runId = String(process.env.GITHUB_RUN_ID || Date.now()).replace(/[^0-9]/g, "").slice(-12);
 const username = ("vcsmoke" + runId).slice(0, 20);
 let primaryCookie = "";
+let peerCookie = "";
 let peerUsername = "";
 const password = "Preview-Smoke-" + runId + "!";
 const headers = { "content-type": "application/json", origin: base };
@@ -132,8 +133,8 @@ console.log(JSON.stringify({
   checks: ["register", "session", "me", "group creation", "250 coin debit", "owner membership", "send message", "read message", "wallet balance", "direct message send/read", "DM conversations", "logout", "login"]
 }, null, 2));
 } finally {
-  if (primaryCookie) {
-    cookie = primaryCookie;
+  if (cookie || primaryCookie || peerCookie) {
+    cookie = cookie || peerCookie || primaryCookie;
     const cleanup = await request("/api/social/__smoke_cleanup", {
       method: "POST", body: { peerUsername: peerUsername || ("vcpeer" + runId).slice(0, 20) }
     });
