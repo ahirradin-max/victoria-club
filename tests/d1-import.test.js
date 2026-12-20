@@ -57,3 +57,52 @@ test("legacy password hashes get a deterministic Workers-compatible verifier", a
  const bits=await crypto.subtle.deriveBits({name:"PBKDF2",salt:Buffer.from(a.serverSalt,"base64url"),iterations:100000,hash:"SHA-256"},material,256);
  assert.equal(a.verifierHash,Buffer.from(bits).toString("base64url"));
 });
+
+
+test("rejects malformed legacy password salts and hashes before importing",()=>{
+  assert.throws(()=>buildLegacyImportPage("users",[{...user,password_salt:"not-base64!"}]),/Invalid row/);
+  assert.throws(()=>buildLegacyImportPage("users",[{...user,password_hash:"short"}]),/Invalid row/);
+});
+
+test("imports a user with a wrapped verifier and accepts an identical retry",async()=>{
+  const users=new Map(),verifiers=new Map();
+  const statement=(sql,values=[])=>({
+    sql,values,
+    bind(...next){return statement(sql,next);},
+    async first(){
+      if(sql.includes("FROM vc_users"))return users.get(values[0])||null;
+      if(sql.includes("FROM vc_password_verifiers"))return verifiers.get(values[0])||null;
+      return null;
+    }
+  });
+  const DB={
+    prepare(sql){return statement(sql);},
+    async batch(statements){
+      return statements.map(s=>{
+        if(s.sql.startsWith("INSERT INTO vc_users")){
+          const cols=s.sql.match(/\\(([^)]+)\\)/)[1].split(",");
+          const row=Object.fromEntries(cols.map((col,i)=>[col,s.values[i]]));
+          if(users.has(row.id))return {meta:{changes:0}};
+          if([...users.values()].some(existing=>existing.username.toLowerCase()===row.username.toLowerCase()))throw new Error("unique username constraint");
+          users.set(row.id,row);
+          return {meta:{changes:1}};
+        }
+        if(s.sql.startsWith("INSERT INTO vc_password_verifiers")){
+          const [userId,serverSalt,verifierHash]=s.values;
+          if(verifiers.has(userId))return {meta:{changes:0}};
+          verifiers.set(userId,{server_salt:serverSalt,verifier_hash:verifierHash});
+          return {meta:{changes:1}};
+        }
+        throw new Error("unexpected SQL in importer test");
+      });
+    }
+  };
+  const first=await importLegacyPage({DB},"users",[user]);
+  assert.deepEqual(first,{table:"users",received:1,inserted:1,alreadyPresent:0,verifiersInserted:1});
+  const expected=await legacyPasswordVerifier(user);
+  assert.equal(users.get(user.id).password_hash,expected.verifierHash);
+  assert.notEqual(users.get(user.id).password_hash,user.password_hash);
+  assert.deepEqual(verifiers.get(user.id),{server_salt:expected.serverSalt,verifier_hash:expected.verifierHash});
+  const retry=await importLegacyPage({DB},"users",[user]);
+  assert.deepEqual(retry,{table:"users",received:1,inserted:0,alreadyPresent:1,verifiersInserted:0});
+});
