@@ -1,4 +1,4 @@
-import { json, getD1User, constantTimeEqual } from "./d1-auth.js";
+import { json, getD1User, constantTimeEqual, handleD1Auth } from "./d1-auth.js";
 
 const clean = (v, n=40) => typeof v === "string" ? v.trim().replace(/[<>\u0000-\u001f]/g,"").slice(0,n) : "";
 const ranks = {member:0,moderator:1,admin:2,super_admin:3,owner:4};
@@ -20,14 +20,7 @@ async function rateLimited(env,table,userId) {
 export async function handleD1Social(request,env,path) {
  if(!env.DB) return out({error:"پایگاه داده در دسترس نیست."},503);
  const url=new URL(request.url);
- if(path==="/register"||path==="/login") return out({error:"احراز هویت از مسیر /api/auth انجام می‌شود."},410);
- if(path==="/logout") {
-  if(request.method!=="POST") return allow("POST");
-  if(!originOK(request)) return out({error:"مبدأ درخواست معتبر نیست."},403);
-  const token=(request.headers.get("cookie")||"").split(";").map(x=>x.trim()).find(x=>x.startsWith("vc_d1_session="))?.slice(14)||"";
-  if(token){const digest=await crypto.subtle.digest("SHA-256",new TextEncoder().encode(token));const hash=btoa(String.fromCharCode(...new Uint8Array(digest))).replace(/\+/g,"-").replace(/\//g,"_").replace(/=+$/g,"");await env.DB.prepare("DELETE FROM vc_sessions WHERE token_hash=?").bind(hash).run();}
-  return out({ok:true},200,{"set-cookie":"vc_d1_session=; Path=/; HttpOnly; Secure; SameSite=Strict; Max-Age=0"});
- }
+ if(["/register","/login","/logout"].includes(path)) return handleD1Auth(request,env,path);
  if(path==="/owner/status"){if(request.method!=="GET")return allow("GET");const r=await env.DB.prepare("SELECT COUNT(*) n FROM vc_users WHERE role='owner'").first();return out({configured:!!env.OWNER_SETUP_SECRET,initialized:Number(r?.n||0)>0});}
  const user=await getD1User(request,env);
  if(!user)return out({error:"برای ادامه وارد حساب کاربری شو."},401);
