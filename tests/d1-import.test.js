@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { buildLegacyImportPage, LEGACY_IMPORT_ORDER, importLegacyPage, legacyPasswordVerifier } from "../src/d1-import.js";
+import { buildLegacyImportPage, LEGACY_IMPORT_ORDER, importLegacyPage, legacyPasswordVerifier, legacyWalletExpectedBalance } from "../src/d1-import.js";
 
 const user = {id:"u1",username:"member_1",display_name:"Member",password_salt:Buffer.alloc(16,5).toString("base64url"),password_hash:Buffer.alloc(32,7).toString("base64url"),coins:500,role:"member",banned:0,created_at:10};
 
@@ -105,4 +105,12 @@ test("imports a user with a wrapped verifier and accepts an identical retry",asy
   assert.deepEqual(verifiers.get(user.id),{server_salt:expected.serverSalt,verifier_hash:expected.verifierHash});
   const retry=await importLegacyPage({DB},"users",[user]);
   assert.deepEqual(retry,{table:"users",received:1,inserted:0,alreadyPresent:1,verifiersInserted:0});
+});
+
+
+test("reconciles legacy wallets from the implicit 500-coin opening balance",()=>{
+  assert.equal(legacyWalletExpectedBalance([{delta:-250},{delta:75}]),325);
+  assert.equal(legacyWalletExpectedBalance([]),500);
+  assert.throws(()=>legacyWalletExpectedBalance([{delta:"-250"}]),/Invalid legacy wallet delta/);
+  assert.throws(()=>legacyWalletExpectedBalance([{delta:-501}]),/cannot be negative/);
 });
