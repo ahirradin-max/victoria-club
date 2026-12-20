@@ -133,7 +133,7 @@ export async function handleD1Auth(request, env, path) {
         // Keep account creation, opening balance, and first session atomic.
         await env.DB.batch([
           env.DB.prepare(`INSERT INTO vc_users(id,username,display_name,password_salt,password_hash,created_at,updated_at)
-            VALUES(?,?,?,?,?,?,?)`).bind(id, username, displayName, clientSalt, passwordKey, now, now),
+            VALUES(?,?,?,?,?,?,?)`).bind(id, username, displayName, clientSalt, hash, now, now),
           env.DB.prepare(`INSERT INTO vc_wallet_ledger(user_id,delta,reason,reference_id,created_at)
             VALUES(?,?,?,?,?)`).bind(id, 500, "initial_balance", "signup:" + id, now),
           env.DB.prepare("INSERT INTO vc_sessions(id,user_id,token_hash,expires_at,created_at) VALUES(?,?,?,?,?)")
