@@ -57,6 +57,12 @@ export class SocialHub extends DurableObject {
         id INTEGER PRIMARY KEY AUTOINCREMENT, author_id TEXT NOT NULL,
         title TEXT NOT NULL, body TEXT NOT NULL, created_at INTEGER NOT NULL
       );
+      CREATE TABLE IF NOT EXISTS direct_messages (
+        id INTEGER PRIMARY KEY AUTOINCREMENT, sender_id TEXT NOT NULL,
+        recipient_id TEXT NOT NULL, body TEXT NOT NULL, created_at INTEGER NOT NULL
+      );
+      CREATE INDEX IF NOT EXISTS direct_messages_pair_idx ON direct_messages(sender_id,recipient_id,id);
+      CREATE INDEX IF NOT EXISTS direct_messages_recipient_idx ON direct_messages(recipient_id,sender_id,id);
     `);
   }
 
@@ -265,6 +271,43 @@ export class SocialHub extends DurableObject {
       if (!group) return json({error:"گروه پیدا نشد."},404);
       this.sql.exec("INSERT OR IGNORE INTO memberships(group_id,user_id,role,joined_at) VALUES(?,?,?,?)",group.id,user.id,"member",Date.now());
       return json({ok:true});
+    }
+    if (path === "/people" && request.method === "GET") {
+      const q = clean(url.searchParams.get("q"),40);
+      const people = q
+        ? this.sql.exec("SELECT id,username,display_name FROM users WHERE id<>? AND banned=0 AND (username LIKE ? OR display_name LIKE ?) ORDER BY created_at DESC LIMIT 25",user.id,"%"+q+"%","%"+q+"%").toArray()
+        : this.sql.exec("SELECT id,username,display_name FROM users WHERE id<>? AND banned=0 ORDER BY created_at DESC LIMIT 15",user.id).toArray();
+      return json({people});
+    }
+    if (path === "/dm/conversations" && request.method === "GET") {
+      const contacts = this.sql.exec(`SELECT u.id,u.username,u.display_name,
+        (SELECT body FROM direct_messages d WHERE (d.sender_id=u.id AND d.recipient_id=?) OR (d.sender_id=? AND d.recipient_id=u.id) ORDER BY d.id DESC LIMIT 1) AS last_message,
+        (SELECT created_at FROM direct_messages d WHERE (d.sender_id=u.id AND d.recipient_id=?) OR (d.sender_id=? AND d.recipient_id=u.id) ORDER BY d.id DESC LIMIT 1) AS last_at
+        FROM users u WHERE u.id IN (
+          SELECT recipient_id FROM direct_messages WHERE sender_id=?
+          UNION SELECT sender_id FROM direct_messages WHERE recipient_id=?
+        ) AND u.banned=0 ORDER BY last_at DESC LIMIT 40`,user.id,user.id,user.id,user.id,user.id,user.id).toArray();
+      return json({conversations:contacts});
+    }
+    const dmMatch = path.match(/^\/dm\/([a-f0-9-]{36})\/messages$/i);
+    if (dmMatch) {
+      const recipientId = dmMatch[1];
+      if (recipientId === user.id) return json({error:"نمی‌توانی به خودت پیام بدهی."},400);
+      const recipient = this.sql.exec("SELECT id FROM users WHERE id=? AND banned=0",recipientId).toArray()[0];
+      if (!recipient) return json({error:"این کاربر پیدا نشد یا در دسترس نیست."},404);
+      if (request.method === "GET") {
+        const before = Number(url.searchParams.get("before")) || Number.MAX_SAFE_INTEGER;
+        const messages = this.sql.exec("SELECT id,sender_id,recipient_id,body,created_at FROM direct_messages WHERE ((sender_id=? AND recipient_id=?) OR (sender_id=? AND recipient_id=?)) AND id<? ORDER BY id DESC LIMIT 50",user.id,recipientId,recipientId,user.id,before).toArray().reverse();
+        return json({messages});
+      }
+      if (request.method === "POST") {
+        const body = await request.json().catch(()=>null), message = clean(body?.message,1000);
+        if (!message) return json({error:"پیام خالی است."},400);
+        const recent = this.sql.exec("SELECT COUNT(*) AS n FROM direct_messages WHERE sender_id=? AND created_at>?",user.id,Date.now()-10000).toArray()[0].n;
+        if (recent >= 8) return json({error:"کمی آهسته‌تر پیام بفرست."},429);
+        this.sql.exec("INSERT INTO direct_messages(sender_id,recipient_id,body,created_at) VALUES(?,?,?,?)",user.id,recipientId,message,Date.now());
+        return json({ok:true},201);
+      }
     }
     const groupChat = path.match(/^\/groups\/([A-Z0-9]{8})\/messages$/);
     if (groupChat) {
