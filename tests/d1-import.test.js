@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { buildLegacyImportPage, LEGACY_IMPORT_ORDER, importLegacyPage } from "../src/d1-import.js";
+import { buildLegacyImportPage, LEGACY_IMPORT_ORDER, importLegacyPage, legacyPasswordVerifier } from "../src/d1-import.js";
 
 const user = {id:"u1",username:"member_1",display_name:"Member",password_salt:"c2FsdA",password_hash:"aGFzaA",coins:500,role:"member",banned:0,created_at:10};
 
@@ -46,4 +46,14 @@ test("normalizes nullable legacy group descriptions and enforces D1 balance boun
 test("rejects content exceeding D1 schema limits before writing",()=>{
  const announcement={id:1,author_id:"u1",title:"x".repeat(81),body:"valid body",created_at:10};
  assert.throws(()=>buildLegacyImportPage("announcements",[announcement]),/Invalid row/);
+});
+
+test("legacy password hashes get a deterministic Workers-compatible verifier", async()=>{
+ const a=await legacyPasswordVerifier(user);
+ const b=await legacyPasswordVerifier(user);
+ assert.deepEqual(a,b);
+ assert.equal(Buffer.from(a.serverSalt,"base64url").length,16);
+ const material=await crypto.subtle.importKey("raw",new TextEncoder().encode(user.password_hash),"PBKDF2",false,["deriveBits"]);
+ const bits=await crypto.subtle.deriveBits({name:"PBKDF2",salt:Buffer.from(a.serverSalt,"base64url"),iterations:100000,hash:"SHA-256"},material,256);
+ assert.equal(a.verifierHash,Buffer.from(bits).toString("base64url"));
 });
