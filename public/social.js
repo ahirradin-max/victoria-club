@@ -139,7 +139,7 @@
   });
   $('#owner-bootstrap-submit').addEventListener('click', async () => {
     const button=$('#owner-bootstrap-submit'); button.disabled=true; $('#owner-bootstrap-error').textContent='';
-    try { await api('/owner/bootstrap',{method:'POST',body:JSON.stringify({setupSecret:$('#owner-setup-secret').value})}); user.role='owner'; paintUser(); $('#owner-bootstrap').hidden=true; alert('حساب تو حالا Owner است.'); }
+    try { await api('/owner/bootstrap',{method:'POST',body:JSON.stringify({setupSecret:$('#owner-setup-secret').value})}); user.role='owner'; $('#owner-setup-secret').value=''; paintUser(); $('#owner-bootstrap').hidden=true; alert('حساب تو حالا Owner است.'); }
     catch(e) { $('#owner-bootstrap-error').textContent=e.message; }
     finally { button.disabled=false; }
   });
