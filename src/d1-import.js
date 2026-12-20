@@ -55,6 +55,25 @@ const TABLES = {
 const str = v => typeof v === "string" && v.length > 0;
 const int = v => Number.isSafeInteger(v);
 const bit = v => v === 0 || v === 1;
+const b64url = bytes => btoa(String.fromCharCode(...new Uint8Array(bytes)))
+  .replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/g, "");
+const fromB64url = value => Uint8Array.from(
+  atob(value.replace(/-/g, "+").replace(/_/g, "/")),
+  c => c.charCodeAt(0)
+);
+
+async function legacyPasswordVerifier(user) {
+  // Preserve the original 310k PBKDF2 hash as the client-derived key, then
+  // wrap it in a Workers-compatible 100k PBKDF2 verifier with a stable salt.
+  const seed = new TextEncoder().encode("victoria-club-password-verifier-v1:" + user.id + ":" + user.password_hash);
+  const digest = new Uint8Array(await crypto.subtle.digest("SHA-256", seed));
+  const serverSalt = b64url(digest.slice(0, 16));
+  const material = await crypto.subtle.importKey("raw", new TextEncoder().encode(user.password_hash), "PBKDF2", false, ["deriveBits"]);
+  const bits = await crypto.subtle.deriveBits({
+    name: "PBKDF2", salt: fromB64url(serverSalt), iterations: 100000, hash: "SHA-256"
+  }, material, 256);
+  return { serverSalt, verifierHash: b64url(bits) };
+}
 
 function sameValue(a,b) {
   return a === b || (a == null && b == null);
@@ -113,7 +132,28 @@ export async function importLegacyPage(env, table, rows) {
     }
     if (!Number(results?.[page.rows.findIndex(candidate => candidate === row)]?.meta?.changes || 0)) alreadyPresent++;
   }
-  return { table, received:page.rows.length, inserted, alreadyPresent };
+
+  let verifiersInserted = 0;
+  if (table === "users") {
+    const verifiers = [];
+    for (const row of page.rows) {
+      const verifier = await legacyPasswordVerifier(row);
+      verifiers.push({ userId: row.id, ...verifier });
+    }
+    const verifierResults = await env.DB.batch(verifiers.map(v => env.DB.prepare(
+      "INSERT INTO vc_password_verifiers(user_id,server_salt,verifier_hash,created_at) VALUES(?,?,?,?) ON CONFLICT(user_id) DO NOTHING"
+    ).bind(v.userId, v.serverSalt, v.verifierHash, Date.now())));
+    verifiersInserted = verifierResults.reduce((sum,result)=>sum+Number(result?.meta?.changes||0),0);
+    for (const verifier of verifiers) {
+      const existing = await env.DB.prepare(
+        "SELECT server_salt,verifier_hash FROM vc_password_verifiers WHERE user_id=?"
+      ).bind(verifier.userId).first();
+      if (!existing || existing.server_salt !== verifier.serverSalt || existing.verifier_hash !== verifier.verifierHash) {
+        throw new Error("Password verifier import conflict for user " + verifier.userId);
+      }
+    }
+  }
+  return { table, received:page.rows.length, inserted, alreadyPresent, ...(table === "users" ? { verifiersInserted } : {}) };
 }
 
 export const LEGACY_IMPORT_ORDER = Object.freeze([
