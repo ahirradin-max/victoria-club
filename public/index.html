@@ -8,7 +8,14 @@
   <title>کلوب ویکتوریا | Victoria Club</title>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@500;600;700&family=Vazirmatn:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@500;600;700&family=Vazirmatn:wght@400;500;600;700;800&display=swap" rel="stylesheet" media="print" onload="this.media='all'">
+  <noscript><link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@500;600;700&family=Vazirmatn:wght@400;500;600;700;800&display=swap" rel="stylesheet"></noscript>
+  <style>
+    /* Keep the first screen responsive while optional fonts and off-screen sections load. */
+    .social-section,.games-section,.how-section{content-visibility:auto;contain-intrinsic-size:auto 900px}
+    @media(max-width:680px){.ambient{display:none}.site-header{backdrop-filter:none;-webkit-backdrop-filter:none}.modal{backdrop-filter:none;-webkit-backdrop-filter:none}}
+    @media(prefers-reduced-motion:reduce){.ambient{display:none}}
+  </style>
   <link rel="stylesheet" href="/style.css">
   <script src="/app.js" defer></script>
   <script src="/social.js" defer></script>
