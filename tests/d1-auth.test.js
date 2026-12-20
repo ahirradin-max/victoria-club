@@ -1,3 +1,4 @@
+import { pbkdf2Sync } from "node:crypto";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { handleD1Auth } from "../src/d1-auth.js";
@@ -66,6 +67,10 @@ test("registration accepts Persian display names while keeping usernames English
   assert.equal(batches.length, 1);
   assert.equal(batches[0].length, 3);
   assert.equal(batches[0][0].values[2], "اهیر ویکتوریا");
+  assert.equal(
+    batches[0][0].values[4],
+    pbkdf2Sync("a-secure-test-password", Buffer.from(batches[0][0].values[3], "base64url"), 310000, 32, "sha256").toString("base64url")
+  );
   assert.match(response.headers.get("set-cookie"), /^vc_d1_session=/);
 });
 
