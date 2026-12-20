@@ -53,7 +53,7 @@ test("legacy password hashes get a deterministic Workers-compatible verifier", a
  const b=await legacyPasswordVerifier(user);
  assert.deepEqual(a,b);
  assert.equal(Buffer.from(a.serverSalt,"base64url").length,16);
- const material=await crypto.subtle.importKey("raw",new TextEncoder().encode(user.password_hash),"PBKDF2",false,["deriveBits"]);
+ const material=await crypto.subtle.importKey("raw",Buffer.from(user.password_hash,"base64url"),"PBKDF2",false,["deriveBits"]);
  const bits=await crypto.subtle.deriveBits({name:"PBKDF2",salt:Buffer.from(a.serverSalt,"base64url"),iterations:100000,hash:"SHA-256"},material,256);
  assert.equal(a.verifierHash,Buffer.from(bits).toString("base64url"));
 });
