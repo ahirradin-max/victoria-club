@@ -29,12 +29,13 @@ export async function handleD1Social(request,env,path) {
   if(env.PREVIEW_SMOKE_CLEANUP_ENABLED!=="true")return out({error:"مسیر پیدا نشد."},404);
   if(request.method!=="POST")return allow("POST");
   if(!originOK(request))return out({error:"مبدأ درخواست معتبر نیست."},403);
-  const match=user.username.match(/^vcsmoke(\d{1,12})$/);
+  const match=user.username.match(/^vc(smoke|peer)(\d{1,12})$/);
   if(!match)return out({error:"این حساب برای پاک‌سازی آزمایشی مجاز نیست."},403);
-  const b=await body(request),expectedPeer="vcpeer"+match[1];
+  const b=await body(request),expectedPeer="vcpeer"+match[2],expectedPrimary="vcsmoke"+match[2];
   if(b?.peerUsername!==expectedPeer)return out({error:"شناسه حساب آزمایشی معتبر نیست."},400);
-  const peer=await env.DB.prepare("SELECT id FROM vc_users WHERE username=? COLLATE NOCASE").bind(expectedPeer).first();
-  const ids=[uid,peer?.id||uid];
+  const otherUsername=user.username===expectedPrimary?expectedPeer:expectedPrimary;
+  const other=await env.DB.prepare("SELECT id FROM vc_users WHERE username=? COLLATE NOCASE").bind(otherUsername).first();
+  const ids=[uid,other?.id||uid];
   await env.DB.batch([
    env.DB.prepare("DELETE FROM vc_direct_messages WHERE sender_id IN (?,?) OR recipient_id IN (?,?)").bind(...ids,...ids),
    env.DB.prepare("DELETE FROM vc_messages WHERE sender_id IN (?,?)").bind(...ids),
