@@ -13,11 +13,11 @@ const TABLES = {
     columns: ["id","username","display_name","password_salt","password_hash","coins","role","banned","status","created_at","updated_at"],
     key: ["id"],
     map: r => ({ id:r.id, username:r.username, display_name:r.display_name, password_salt:r.password_salt, password_hash:r.password_hash, coins:r.coins, role:r.role, banned:r.banned, status:Number(r.banned) ? "suspended" : "active", created_at:r.created_at, updated_at:r.created_at }),
-    valid: r => str(r.id) && str(r.username) && str(r.display_name) && str(r.password_salt) && str(r.password_hash) && int(r.coins) && ["member","moderator","admin","super_admin","owner"].includes(r.role) && bit(r.banned) && int(r.created_at)
+    valid: r => str(r.id) && str(r.username) && str(r.display_name) && str(r.password_salt) && str(r.password_hash) && int(r.coins) && r.coins >= 0 && ["member","moderator","admin","super_admin","owner"].includes(r.role) && bit(r.banned) && int(r.created_at)
   },
   groups: {
     target:"vc_groups", columns:["id","name","description","owner_id","visibility","created_at"], key:["id"],
-    map:r=>({id:r.id,name:r.name,description:r.description,owner_id:r.owner_id,visibility:r.visibility,created_at:r.created_at}),
+    map:r=>({id:r.id,name:r.name,description:r.description ?? "",owner_id:r.owner_id,visibility:r.visibility,created_at:r.created_at}),
     valid:r=>str(r.id)&&str(r.name)&&str(r.owner_id)&&["public","private"].includes(r.visibility)&&int(r.created_at)&&(r.description==null||typeof r.description==="string")
   },
   memberships: {
@@ -28,7 +28,7 @@ const TABLES = {
   messages: {
     target:"vc_messages", columns:["id","scope","scope_id","sender_id","body","created_at"], key:["id"],
     map:r=>({id:r.id,scope:r.scope,scope_id:r.scope_id,sender_id:r.sender_id,body:r.body,created_at:r.created_at}),
-    valid:r=>int(r.id)&&["group","room"].includes(r.scope)&&str(r.scope_id)&&str(r.sender_id)&&str(r.body)&&int(r.created_at)
+    valid:r=>int(r.id)&&["group","room"].includes(r.scope)&&str(r.scope_id)&&str(r.sender_id)&&str(r.body)&&r.body.length<=1000&&int(r.created_at)
   },
   wallet_ledger: {
     target:"vc_wallet_ledger", columns:["id","user_id","delta","reason","reference_id","created_at"], key:["id"],
@@ -43,7 +43,7 @@ const TABLES = {
   announcements: {
     target:"vc_announcements", columns:["id","author_id","title","body","created_at"], key:["id"],
     map:r=>({id:r.id,author_id:r.author_id,title:r.title,body:r.body,created_at:r.created_at}),
-    valid:r=>int(r.id)&&str(r.author_id)&&str(r.title)&&str(r.body)&&int(r.created_at)
+    valid:r=>int(r.id)&&str(r.author_id)&&str(r.title)&&r.title.length<=80&&str(r.body)&&r.body.length<=500&&int(r.created_at)
   },
   direct_messages: {
     target:"vc_direct_messages", columns:["id","sender_id","recipient_id","body","created_at"], key:["id"],
