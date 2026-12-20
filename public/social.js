@@ -212,7 +212,7 @@
   });
   $('#auth-logout').addEventListener('click', async () => {
     try { await api('/logout',{method:'POST'}); } catch {}
-    user = null; activeGroup = null; activeDMUser = null; clearInterval(chatTimer); clearInterval(dmTimer); $('#dm-conversation').hidden = true; $('#owner-bootstrap').hidden = true; $('#admin-panel').hidden = true; paintUser(); hide('account-modal'); loadGroups();
+    user = null; activeGroup = null; activeDMUser = null; clearInterval(chatTimer); clearInterval(dmTimer); $('#dm-conversation').hidden = true; $('#owner-bootstrap').hidden = true; $('#admin-panel').hidden = true; paintUser(); hide('account-modal'); loadGroups(); loadDMPeople();
   });
   $('#group-create-open').addEventListener('click', () => {
     if (!user) { setAuthMode('login'); show('account-modal'); return; }
