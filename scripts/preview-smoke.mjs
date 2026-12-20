@@ -234,6 +234,13 @@ assert.equal(bannedMe.response.status, 401, JSON.stringify(bannedMe.payload));
 cookie = primaryCookie;
 const unbanPeer = await request("/api/social/admin/users/" + encodeURIComponent(peerId) + "/unban", { method: "POST" });
 assert.equal(unbanPeer.response.status, 200, JSON.stringify(unbanPeer.payload));
+cookie = "";
+const peerLogin = await request("/api/social/login", {
+  method: "POST", authenticated: false, body: { username: peerUsername, passwordKey: peerKey }
+});
+assert.equal(peerLogin.response.status, 200, JSON.stringify(peerLogin.payload));
+peerCookie = cookie;
+cookie = primaryCookie;
 const grantRole = await request("/api/social/admin/users/" + encodeURIComponent(peerId) + "/role", {
   method: "POST", body: { role: "super_admin" }
 });
