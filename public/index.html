@@ -41,7 +41,7 @@
     <section class="social-section" id="community">
       <div class="social-heading">
         <div><div class="eyebrow">VICTORIA COMMUNITY</div><h2>تالار اجتماعی ویکتوریا</h2><p>حساب بساز، گروه پیدا کن و جمع خودت را شکل بده.</p></div>
-        <div class="account-chip" id="account-chip"><span class="status-dot"></span><span id="account-label">مهمان · برای شروع وارد شو</span></div>
+        <div class="account-chip" id="account-chip"><span class="status-dot"></span><span id="account-label">مهمان · برای شروع وارد شو</span></div><button class="button button-outline" id="admin-open" hidden>پنل مدیریت</button>
       </div>
       <div class="social-grid">
         <article class="social-card social-welcome">
@@ -86,7 +86,26 @@
       </div>
     </div>
 
-    <section class="games-section" id="games">
+    <section class="social-admin-area">
+  <article class="social-card admin-panel" id="admin-panel" hidden>
+    <div class="group-toolbar"><div><span class="mini-label">CONTROL ROOM</span><h3>مرکز مدیریت</h3></div><button class="text-button" id="admin-close">بستن</button></div>
+    <div class="admin-stats" id="admin-stats"></div>
+    <div class="admin-toolbar"><div><span class="mini-label">MEMBER DIRECTORY</span><h3>مدیریت کاربران</h3></div><div class="search-line"><input id="admin-user-search" maxlength="40" placeholder="جست‌وجوی نام کاربری"><button class="button button-outline" id="admin-user-search-btn">جست‌وجو</button></div></div>
+    <div class="admin-user-list" id="admin-user-list"><div class="empty-state">در حال بارگذاری...</div></div>
+    <div class="admin-announcements"><div><span class="mini-label">BULLETIN</span><h3>اعلان‌های کلوب</h3></div>
+      <div id="announcement-compose" hidden><input id="announcement-title" maxlength="80" placeholder="عنوان اعلان"><textarea id="announcement-body" maxlength="500" rows="3" placeholder="متن اعلان"></textarea><button class="button button-gold" id="announcement-submit">انتشار اعلان</button></div>
+      <div id="announcement-list"></div>
+    </div>
+  </article>
+  <article class="social-card owner-bootstrap" id="owner-bootstrap" hidden>
+    <span class="mini-label">INITIAL OWNER SETUP</span><h3>راه‌اندازی مالک کلوب</h3>
+    <p>این مرحله فقط یک بار انجام می‌شود و به کلید راه‌اندازی تنظیم‌شده در Cloudflare نیاز دارد.</p>
+    <input id="owner-setup-secret" type="password" maxlength="256" placeholder="کلید راه‌اندازی Owner">
+    <button class="button button-gold" id="owner-bootstrap-submit">تعیین حساب من به‌عنوان Owner</button>
+    <p class="form-error" id="owner-bootstrap-error"></p>
+  </article>
+</section>
+<section class="games-section" id="games">
       <div class="section-heading">
         <div class="eyebrow">CHOOSE YOUR GAME</div>
         <h2>بازی‌های کلوب</h2>
