@@ -21,9 +21,6 @@
       { "name": "ROOMS", "class_name": "GameRoom" }
     ]
   },
-  "migrations": [
-    { "tag": "v1", "new_sqlite_classes": ["GameRoom"] }
-  ],
   "vars": { "D1_SOCIAL_ENABLED": "true" },
   "observability": { "enabled": true }
 }
