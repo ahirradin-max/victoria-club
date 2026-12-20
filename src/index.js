@@ -1,6 +1,7 @@
 import { DurableObject } from "cloudflare:workers";
 import { SocialHub } from "./social.js";
 import { handleD1Auth } from "./d1-auth.js";
+import { handleD1Social } from "./d1-social.js";
 
 export { SocialHub };
 
@@ -65,6 +66,10 @@ export default {
     }
 
     if (path.startsWith("/api/social/")) {
+      if (env.D1_SOCIAL_ENABLED === "true") {
+        const socialPath = path.slice("/api/social".length) || "/";
+        return handleD1Social(request, env, socialPath);
+      }
       const stub = env.SOCIAL.idFromName("global-social-hub");
       const target = new URL(request.url);
       target.pathname = path.slice("/api/social".length) || "/";
