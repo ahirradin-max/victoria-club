@@ -1,4 +1,4 @@
-const json = (data, status = 200, headers = {}) => new Response(JSON.stringify(data), {
+export const json = (data, status = 200, headers = {}) => new Response(JSON.stringify(data), {
   status,
   headers: { "content-type": "application/json; charset=utf-8", "cache-control": "no-store", ...headers }
 });
@@ -27,7 +27,7 @@ async function passwordHash(password, salt) {
   return b64url(bits);
 }
 
-function constantTimeEqual(left, right) {
+export function constantTimeEqual(left, right) {
   if (typeof left !== "string" || typeof right !== "string") return false;
   const a = new TextEncoder().encode(left), b = new TextEncoder().encode(right);
   if (a.length !== b.length) return false;
@@ -44,7 +44,7 @@ function getToken(request) {
     .find(v => v.startsWith("vc_d1_session="))?.slice("vc_d1_session=".length) || "";
 }
 
-async function currentUser(request, env) {
+export async function getD1User(request, env) {
   const token = getToken(request);
   if (!token || token.length > 128 || !env.DB) return null;
   const tokenHash = await sha256(token);
@@ -81,7 +81,7 @@ export async function handleD1Auth(request, env, path) {
   if (!["/register", "/login", "/logout", "/me"].includes(path)) return null;
 
   if (path === "/me" && request.method === "GET") {
-    const user = await currentUser(request, env);
+    const user = await getD1User(request, env);
     return user ? json({ user: publicUser(user), ok: true }) : json({ error: "برای ادامه وارد حساب کاربری شو." }, 401);
   }
 
