@@ -11,6 +11,7 @@
   <link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@500;600;700&family=Vazirmatn:wght@400;500;600;700;800&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="/style.css">
   <script src="/app.js" defer></script>
+  <script src="/social.js" defer></script>
 </head>
 <body>
   <div class="ambient ambient-one"></div><div class="ambient ambient-two"></div>
@@ -20,7 +21,7 @@
       <span><b>کلوب ویکتوریا</b><small>VICTORIA CLUB</small></span>
     </a>
     <nav><a href="#games">بازی‌ها</a><a href="#how">راهنما</a></nav>
-    <button class="button button-outline header-join" data-open-join>ورود با کد</button>
+    <div class="header-actions"><button class="button button-outline" id="account-open">ورود / ثبت‌نام</button><button class="button button-outline header-join" data-open-join>ورود با کد</button></div>
   </header>
 
   <main>
@@ -35,6 +36,55 @@
       <div class="hero-note"><span class="live-dot"></span> آماده برای بازی آنلاین <i></i> رایگان و بدون نصب</div>
       <div class="hero-ornament" aria-hidden="true">✦</div>
     </section>
+
+
+    <section class="social-section" id="community">
+      <div class="social-heading">
+        <div><div class="eyebrow">VICTORIA COMMUNITY</div><h2>تالار اجتماعی ویکتوریا</h2><p>حساب بساز، گروه پیدا کن و جمع خودت را شکل بده.</p></div>
+        <div class="account-chip" id="account-chip"><span class="status-dot"></span><span id="account-label">مهمان · برای شروع وارد شو</span></div>
+      </div>
+      <div class="social-grid">
+        <article class="social-card social-welcome">
+          <div class="card-icon">✦</div><span class="mini-label">YOUR SPACE</span>
+          <h3>جای خودت را پیدا کن</h3><p>با یک حساب، پروفایل و کیف پول سکه‌ات را در کلوب داشته باش. گروه‌ها با شناسهٔ اختصاصی قابل جست‌وجو هستند.</p>
+          <button class="button button-gold" id="account-cta">ورود یا ساخت حساب</button>
+          <div class="wallet-line"><span>کیف پول</span><strong id="coin-count">— <small>سکه</small></strong></div>
+        </article>
+        <article class="social-card group-browser">
+          <div class="group-toolbar"><div><span class="mini-label">DISCOVER</span><h3>گروه‌ها</h3></div><button class="button button-outline" id="group-create-open">＋ ساخت گروه · ۲۵۰ سکه</button></div>
+          <div class="search-line"><input id="group-search" placeholder="نام گروه یا شناسهٔ آن را جست‌وجو کن..." maxlength="40"><button class="button button-outline" id="group-search-btn">جست‌وجو</button></div>
+          <div id="group-list" class="group-list"><div class="empty-state">برای دیدن گروه‌ها وارد حساب شو.</div></div>
+        </article>
+      </div>
+      <article class="social-card group-chat-card" id="group-chat-card" hidden>
+        <div class="group-toolbar"><div><span class="mini-label">GROUP LOUNGE</span><h3 id="active-group-name">گفت‌وگوی گروه</h3></div><button class="text-button" id="group-chat-close">بستن</button></div>
+        <div class="chat-feed" id="group-chat-feed"></div>
+        <form class="chat-compose" id="group-chat-form"><input id="group-chat-input" maxlength="500" placeholder="پیامت را بنویس..." autocomplete="off"><button class="button button-gold" type="submit">ارسال</button></form>
+        <p class="field-hint">پیام‌ها فعلاً با تازه‌سازی دوره‌ای نمایش داده می‌شوند.</p>
+      </article>
+    </section>
+    <div class="modal" id="account-modal" aria-hidden="true">
+      <div class="modal-panel" role="dialog" aria-modal="true" aria-labelledby="account-title">
+        <button class="modal-close" data-account-close aria-label="بستن">×</button>
+        <div class="modal-kicker">VICTORIA IDENTITY</div><h2 id="account-title">ورود به کلوب</h2>
+        <div class="auth-tabs"><button class="active" data-auth-mode="login">ورود</button><button data-auth-mode="register">ساخت حساب</button></div>
+        <label for="auth-username">نام کاربری انگلیسی</label><input id="auth-username" maxlength="20" autocomplete="username" placeholder="your_username" dir="ltr">
+        <label for="auth-display" id="auth-display-label" hidden>نام نمایشی</label><input id="auth-display" maxlength="24" autocomplete="nickname" placeholder="نامی که دیگران می‌بینند" hidden>
+        <label for="auth-password">رمز عبور</label><input id="auth-password" type="password" maxlength="128" autocomplete="current-password" placeholder="حداقل ۱۰ نویسه">
+        <button class="button button-gold button-wide" id="auth-submit">ورود</button><button class="text-button button-wide" id="auth-logout" hidden>خروج از حساب</button>
+        <p class="form-error" id="auth-error" role="alert"></p>
+      </div>
+    </div>
+    <div class="modal" id="group-create-modal" aria-hidden="true">
+      <div class="modal-panel" role="dialog" aria-modal="true" aria-labelledby="group-create-title">
+        <button class="modal-close" data-group-close aria-label="بستن">×</button>
+        <div class="modal-kicker">CREATE YOUR COMMUNITY</div><h2 id="group-create-title">ساخت گروه جدید</h2>
+        <label for="new-group-name">نام گروه</label><input id="new-group-name" maxlength="32" placeholder="نام گروهت">
+        <label for="new-group-description">توضیحات کوتاه</label><input id="new-group-description" maxlength="160" placeholder="موضوع و حال‌وهوای گروه">
+        <p class="field-hint">هزینهٔ ساخت گروه ۲۵۰ سکه است و از کیف پولت کم می‌شود.</p>
+        <button class="button button-gold button-wide" id="group-create-submit">ساخت گروه</button><p class="form-error" id="group-create-error" role="alert"></p>
+      </div>
+    </div>
 
     <section class="games-section" id="games">
       <div class="section-heading">
