@@ -49,3 +49,10 @@ The current-account evidence shows no Production SocialHub namespace and zero ro
 ## Rollback
 
 Do not roll back by deleting D1 tables or data. Use the last known-good Worker version/deployment and verify its actual bindings before routing traffic back. The currently deployed Production Worker has no D1 binding; the cutover config does. Preserve the `vc_*` tables for investigation.
+
+
+## Follow-up verification (2026-12-20)
+
+- The supplied Production D1 SQL export was executed in an isolated in-memory SQLite database. It created all 17 application tables and 15 explicit indexes; `PRAGMA integrity_check` returned `ok`; `PRAGMA foreign_key_check` returned no rows. All 17 application tables were empty, matching the earlier read-only Production row-count snapshot. This validates the supplied SQL structure, not the download provenance or a restore into Production.
+- Compared the D1 handler and browser client against the legacy social API contract. All browser-used social endpoints have corresponding D1 handlers: registration/login/logout/challenge, owner status/bootstrap, profile, admin overview/users/ban/unban/role/announcements, groups/create/detail/join/group messages, people search, DM conversations, and direct-message history/send. The D1 schema also includes the separate password-verifier table from migration 0003.
+- No Production deployment, data mutation, PR merge, or release was performed during these checks.
