@@ -24,7 +24,7 @@ This document describes a staged cutover. Updating this file or the Wrangler con
 
 ## Preview smoke-test hygiene
 
-The Preview workflow now creates two run-scoped test accounts, exercises direct messaging, and cleans them in a `finally` block through a Preview-only authenticated route. The route is disabled in Production, accepts only the current `vcsmoke<run-id>` account and its matching `vcpeer<run-id>` account, and removes dependent rows before deleting those exact test accounts.
+The Preview workflow now creates two run-scoped test accounts, exercises direct messaging, and cleans them in a `finally` block through a Preview-only authenticated route. The route is disabled in Production and each authenticated `vcsmoke<run-id>` or `vcpeer<run-id>` account can delete only its own account and dependent test rows. The route never accepts another account's identifier.
 
 ## Rollback
 
