@@ -40,6 +40,15 @@ export class SocialHub extends DurableObject {
         delta INTEGER NOT NULL, reason TEXT NOT NULL, reference_id TEXT UNIQUE,
         created_at INTEGER NOT NULL
       );
+      CREATE TABLE IF NOT EXISTS admin_audit (
+        id INTEGER PRIMARY KEY AUTOINCREMENT, actor_id TEXT NOT NULL,
+        action TEXT NOT NULL, target_id TEXT, details TEXT NOT NULL DEFAULT '',
+        created_at INTEGER NOT NULL
+      );
+      CREATE TABLE IF NOT EXISTS announcements (
+        id INTEGER PRIMARY KEY AUTOINCREMENT, author_id TEXT NOT NULL,
+        title TEXT NOT NULL, body TEXT NOT NULL, created_at INTEGER NOT NULL
+      );
     `);
   }
 
@@ -119,7 +128,92 @@ export class SocialHub extends DurableObject {
     if (path === "/logout" && request.method === "POST") return new Response(JSON.stringify({ok:true}),{headers:{"content-type":"application/json","set-cookie":"vc_session=; Path=/; HttpOnly; Secure; SameSite=Strict; Max-Age=0"}});
     const user = await this.currentUser(request);
     if (!user) return json({error:"برای ادامه وارد حساب کاربری شو."},401);
+
+    const roleRank = { member: 0, moderator: 1, admin: 2, super_admin: 3, owner: 4 };
+    const rank = roleRank[user.role] ?? 0;
+    const audit = (action, targetId = null, details = "") => this.sql.exec(
+      "INSERT INTO admin_audit(actor_id,action,target_id,details,created_at) VALUES(?,?,?,?,?)",
+      user.id, action, targetId, clean(details, 300), Date.now()
+    );
+    const isAdmin = rank >= roleRank.admin;
+    if (path === "/owner/bootstrap" && request.method === "POST") {
+      const body = await request.json().catch(()=>null);
+      if (!this.env.OWNER_SETUP_SECRET) return json({error:"راه‌اندازی Owner هنوز پیکربندی نشده است."},503);
+      if (user.role === "owner") return json({error:"این حساب از قبل Owner است."},409);
+      const ownerCount = this.sql.exec("SELECT COUNT(*) AS n FROM users WHERE role='owner'").toArray()[0].n;
+      if (ownerCount > 0) return json({error:"Owner قبلاً راه‌اندازی شده است."},409);
+      if (typeof body?.setupSecret !== "string" || body.setupSecret.length < 32 ||
+          !crypto.subtle || body.setupSecret !== this.env.OWNER_SETUP_SECRET) {
+        return json({error:"کلید راه‌اندازی معتبر نیست."},403);
+      }
+      this.sql.exec("UPDATE users SET role='owner' WHERE id=?", user.id);
+      audit("owner_bootstrap", user.id, "Initial owner assigned");
+      return json({ok:true,role:"owner"});
+    }
     if (path === "/me" && request.method === "GET") return json({user});
+    if (path === "/admin/overview" && request.method === "GET") {
+      if (!isAdmin) return json({error:"دسترسی مدیریتی لازم است."},403);
+      const counts = this.sql.exec("SELECT COUNT(*) AS users, SUM(CASE WHEN banned=1 THEN 1 ELSE 0 END) AS banned FROM users").toArray()[0];
+      const groups = this.sql.exec("SELECT COUNT(*) AS total FROM groups").toArray()[0].total;
+      const messages = this.sql.exec("SELECT COUNT(*) AS total FROM messages").toArray()[0].total;
+      const recent = this.sql.exec("SELECT action,details,created_at FROM admin_audit ORDER BY id DESC LIMIT 12").toArray();
+      return json({stats:{users:counts.users,banned:counts.banned||0,groups,messages},recent});
+    }
+    if (path === "/admin/users" && request.method === "GET") {
+      if (rank < roleRank.moderator) return json({error:"دسترسی مدیریتی لازم است."},403);
+      const q = clean(url.searchParams.get("q"),40);
+      const users = q
+        ? this.sql.exec("SELECT id,username,display_name,coins,role,banned,created_at FROM users WHERE username LIKE ? OR display_name LIKE ? ORDER BY created_at DESC LIMIT 60","%"+q+"%","%"+q+"%").toArray()
+        : this.sql.exec("SELECT id,username,display_name,coins,role,banned,created_at FROM users ORDER BY created_at DESC LIMIT 60").toArray();
+      return json({users});
+    }
+    const banMatch = path.match(/^\/admin\/users\/([a-f0-9-]{36})\/(ban|unban)$/i);
+    if (banMatch && request.method === "POST") {
+      if (rank < roleRank.moderator) return json({error:"دسترسی مدیریتی لازم است."},403);
+      const targetId = banMatch[1], action = banMatch[2];
+      if (targetId === user.id) return json({error:"نمی‌توانی حساب خودت را مسدود کنی."},400);
+      const target = this.sql.exec("SELECT id,role,banned FROM users WHERE id=?",targetId).toArray()[0];
+      if (!target) return json({error:"کاربر پیدا نشد."},404);
+      const targetRank = roleRank[target.role] ?? 0;
+      if (target.role === "owner" || targetRank >= rank) return json({error:"اجازهٔ تغییر وضعیت این مدیر را نداری."},403);
+      if (action === "ban") {
+        const body = await request.json().catch(()=>null);
+        const reason = clean(body?.reason || "No reason provided",160);
+        this.sql.exec("UPDATE users SET banned=1 WHERE id=?",targetId);
+        audit("user_banned",targetId,reason);
+      } else {
+        this.sql.exec("UPDATE users SET banned=0 WHERE id=?",targetId);
+        audit("user_unbanned",targetId,"");
+      }
+      return json({ok:true,banned:action==="ban"});
+    }
+    const roleMatch = path.match(/^\/admin\/users\/([a-f0-9-]{36})\/role$/i);
+    if (roleMatch && request.method === "POST") {
+      if (rank < roleRank.super_admin) return json({error:"فقط Owner و Super Admin می‌توانند نقش تغییر دهند."},403);
+      const targetId = roleMatch[1], body = await request.json().catch(()=>null);
+      const nextRole = body?.role;
+      if (!["member","moderator","admin","super_admin"].includes(nextRole)) return json({error:"نقش انتخاب‌شده معتبر نیست."},400);
+      if (targetId === user.id) return json({error:"نمی‌توانی نقش خودت را تغییر دهی."},400);
+      const target = this.sql.exec("SELECT id,role FROM users WHERE id=?",targetId).toArray()[0];
+      if (!target) return json({error:"کاربر پیدا نشد."},404);
+      const targetRank = roleRank[target.role] ?? 0, nextRank = roleRank[nextRole];
+      if (target.role === "owner" || targetRank >= rank || nextRank >= rank) return json({error:"اجازهٔ این تغییر نقش را نداری."},403);
+      this.sql.exec("UPDATE users SET role=? WHERE id=?",nextRole,targetId);
+      audit("role_changed",targetId,target.role+" -> "+nextRole);
+      return json({ok:true,role:nextRole});
+    }
+    if (path === "/admin/announcements" && request.method === "GET") {
+      if (rank < roleRank.moderator) return json({error:"دسترسی مدیریتی لازم است."},403);
+      return json({announcements:this.sql.exec("SELECT id,title,body,created_at FROM announcements ORDER BY id DESC LIMIT 30").toArray()});
+    }
+    if (path === "/admin/announcements" && request.method === "POST") {
+      if (!isAdmin) return json({error:"فقط Admin و بالاتر می‌توانند اعلان منتشر کنند."},403);
+      const body = await request.json().catch(()=>null), title = clean(body?.title,80), announcement = clean(body?.body,500);
+      if (title.length < 3 || announcement.length < 3) return json({error:"عنوان و متن اعلان باید حداقل ۳ نویسه باشند."},400);
+      this.sql.exec("INSERT INTO announcements(author_id,title,body,created_at) VALUES(?,?,?,?)",user.id,title,announcement,Date.now());
+      audit("announcement_created",null,title);
+      return json({ok:true},201);
+    }
     if (path === "/groups" && request.method === "GET") {
       const q = clean(url.searchParams.get("q"),40);
       const rows = q ? this.sql.exec("SELECT id,name,description,owner_id,created_at FROM groups WHERE visibility='public' AND (id=? OR name LIKE ?) ORDER BY created_at DESC LIMIT 30",q,"%"+q+"%").toArray()
