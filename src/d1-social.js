@@ -16,7 +16,7 @@ async function rateLimited(env,table,userId) {
  return Number(r?.n||0)>=8;
 }
 
-/** Parallel D1 implementation. Not mounted until parity tests and migration verification pass. */
+/** D1-backed Social API. Mounted by the Worker when D1_SOCIAL_ENABLED=true. */
 export async function handleD1Social(request,env,path) {
  if(!env.DB) return out({error:"پایگاه داده در دسترس نیست."},503);
  const url=new URL(request.url);
