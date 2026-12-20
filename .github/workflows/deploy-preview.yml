@@ -44,8 +44,18 @@ jobs:
             exit 1
           fi
           npx wrangler deploy --config wrangler.preview.jsonc
-      - name: Smoke test deployed Preview API
+      - name: Smoke test Preview API, administration, and live game
         env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: cfd4d8d479a392b8055d0ce106d6eb1a
           PREVIEW_BASE_URL: https://victoria-club-preview.victoria-club.workers.dev
           GITHUB_RUN_ID: ${{ github.run_id }}
-        run: node scripts/preview-smoke.mjs
+        run: |
+          set -euo pipefail
+          export OWNER_SETUP_SECRET="$(openssl rand -hex 32)"
+          printf '%s' "$OWNER_SETUP_SECRET" | npx wrangler secret put OWNER_SETUP_SECRET --config wrangler.preview.jsonc
+          cleanup_owner_secret() {
+            npx wrangler secret delete OWNER_SETUP_SECRET --config wrangler.preview.jsonc --force >/dev/null 2>&1 || true
+          }
+          trap cleanup_owner_secret EXIT
+          node scripts/preview-smoke.mjs
