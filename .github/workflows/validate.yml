@@ -12,7 +12,7 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
-      - run: npm ci
+      - run: npm install
       - run: node --check src/index.js && node --check src/social.js && node --check src/d1-auth.js && node --check src/d1-social.js && node --check public/app.js && node --check public/social.js && node --check scripts/preview-smoke.mjs
       - run: node --test tests/*.test.js
       - run: npm run check
