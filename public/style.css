@@ -27,3 +27,20 @@
 .owner-bootstrap p{color:var(--muted);font-size:12px}
 .owner-bootstrap input{width:100%;margin:8px 0}
 @media(max-width:600px){.admin-stats{grid-template-columns:repeat(2,1fr)}.admin-user-row{align-items:flex-start;flex-direction:column}.admin-user-actions{width:100%}.admin-user-actions select{flex:1}}
+
+/* Private messaging */
+.dm-section{padding:70px max(6vw,24px);border-top:1px solid rgba(216,182,106,.1)}
+.dm-card{max-width:1100px;margin:auto}
+.dm-toolbar{display:flex;align-items:center;justify-content:space-between;gap:14px;flex-wrap:wrap;margin-bottom:16px}
+.dm-toolbar h3{margin:3px 0}
+.dm-toolbar .search-line{max-width:500px;flex:1}
+.dm-layout{display:grid;grid-template-columns:minmax(210px,.7fr) minmax(0,1.3fr);gap:14px}
+.dm-people-list{max-height:430px;overflow:auto;border:1px solid #ffffff12}
+.dm-person{display:block;width:100%;text-align:right;padding:12px 14px;background:transparent;border:0;border-bottom:1px solid #ffffff12;color:var(--text)}
+.dm-person:hover{background:#ffffff09}
+.dm-person b,.dm-person span,.dm-person small{display:block}
+.dm-person span,.dm-person small{font-size:10px;color:var(--muted)}
+.dm-person small{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;margin-top:3px}
+.dm-conversation{border:1px solid #ffffff12;padding:14px;min-width:0}
+.dm-feed{height:300px;overflow:auto;display:flex;flex-direction:column;gap:9px;padding:12px 0}
+@media(max-width:680px){.dm-section{padding:55px 18px}.dm-layout{grid-template-columns:1fr}.dm-people-list{max-height:220px}.dm-feed{height:260px}}
