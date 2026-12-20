@@ -67,10 +67,10 @@
       <div class="modal-panel" role="dialog" aria-modal="true" aria-labelledby="account-title">
         <button class="modal-close" data-account-close aria-label="بستن">×</button>
         <div class="modal-kicker">VICTORIA IDENTITY</div><h2 id="account-title">ورود به کلوب</h2>
-        <div class="auth-tabs"><button class="active" data-auth-mode="login">ورود</button><button data-auth-mode="register">ساخت حساب</button></div>
-        <label for="auth-username">نام کاربری انگلیسی</label><input id="auth-username" maxlength="20" autocomplete="username" placeholder="your_username" dir="ltr">
+        <div class="auth-tabs" id="auth-tabs"><button class="active" data-auth-mode="login">ورود</button><button data-auth-mode="register">ساخت حساب</button></div><p class="field-hint" id="account-summary" hidden></p>
+        <label for="auth-username" id="auth-username-label">نام کاربری انگلیسی</label><input id="auth-username" maxlength="20" autocomplete="username" placeholder="your_username" dir="ltr">
         <label for="auth-display" id="auth-display-label" hidden>نام نمایشی</label><input id="auth-display" maxlength="24" autocomplete="nickname" placeholder="نامی که دیگران می‌بینند" hidden>
-        <label for="auth-password">رمز عبور</label><input id="auth-password" type="password" maxlength="128" autocomplete="current-password" placeholder="حداقل ۱۰ نویسه">
+        <label for="auth-password" id="auth-password-label">رمز عبور</label><input id="auth-password" type="password" maxlength="128" autocomplete="current-password" placeholder="حداقل ۱۰ نویسه">
         <button class="button button-gold button-wide" id="auth-submit">ورود</button><button class="text-button button-wide" id="auth-logout" hidden>خروج از حساب</button>
         <p class="form-error" id="auth-error" role="alert"></p>
       </div>
