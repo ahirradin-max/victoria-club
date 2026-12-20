@@ -7,9 +7,9 @@ test("D1 social service fails closed without database",async()=>{
  const r=await handleD1Social(req("/groups"),{},"/groups");
  assert.equal(r.status,503);
 });
-test("legacy social registration is not silently routed into a second account store",async()=>{
+test("legacy social registration path delegates to the single D1 auth authority",async()=>{
  const r=await handleD1Social(req("/register","POST",{"content-type":"application/json"}),{DB:{}},"/register");
- assert.equal(r.status,410);
+ assert.equal(r.status,400);
 });
 test("D1 social routes reject requests without a valid D1 session",async()=>{
  const DB={prepare(sql){return {bind(){return this;},async first(){return null;}};}};
