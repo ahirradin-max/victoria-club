@@ -3,15 +3,6 @@ name: Victoria Club Preview Deploy
 on:
   push:
     branches: [feature/d1-integration-preview]
-  pull_request:
-    branches: [cloudflare-migration]
-    paths:
-      - "src/**"
-      - "public/**"
-      - "wrangler.preview.jsonc"
-      - "package.json"
-      - "package-lock.json"
-      - ".github/workflows/deploy-preview.yml"
   workflow_dispatch:
 
 permissions:
