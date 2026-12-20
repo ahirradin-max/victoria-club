@@ -62,7 +62,7 @@ test("super admin cannot grant an equal or higher role",async()=>{
 test("owner may grant super admin but not owner through role endpoint",async()=>{
  const actor={id:"owner-1",username:"owner",display_name:"Owner",coins:500,role:"owner",banned:0,status:"active"};
  let assigned=null;
- const DB={prepare(sql){return {bind(...values){this.values=values;return this;},async first(){if(sql.includes("vc_sessions"))return actor;if(sql.includes("FROM vc_users WHERE id"))return {id:"123e4567-e89b-12d3-a456-426614174000",role:"member"};return null;},async run(){assigned=this.values?.[0];return {meta:{changes:1}};}};}};
+ const DB={prepare(sql){return {sql,bind(...values){this.values=values;return this;},async first(){if(sql.includes("vc_sessions"))return actor;if(sql.includes("FROM vc_users WHERE id"))return {id:"123e4567-e89b-12d3-a456-426614174000",role:"member"};return null;},async run(){if(sql.startsWith("UPDATE vc_users"))assigned=this.values?.[0];return {meta:{changes:1}};}};}};
  const request=req("/admin/users/123e4567-e89b-12d3-a456-426614174000/role","POST",{"content-type":"application/json",origin:"https://preview.example"});
  request.json=async()=>({role:"super_admin"});
  const response=await handleD1Social(request,{DB},"/admin/users/123e4567-e89b-12d3-a456-426614174000/role");
