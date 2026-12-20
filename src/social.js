@@ -118,24 +118,56 @@ export class SocialHub extends DurableObject {
         !constantTimeEqual(secret, this.env.MIGRATION_EXPORT_SECRET)) {
       return json({ error: "دسترسی مهاجرت مجاز نیست." }, 403);
     }
+
     const url = new URL(request.url);
+    const origin = request.headers.get("origin");
+    if (origin && origin !== url.origin) {
+      return json({ error: "مبدأ درخواست معتبر نیست." }, 403);
+    }
+
+    const tables = ["users","groups","memberships","messages","wallet_ledger","admin_audit","announcements","direct_messages"];
     if (url.pathname === "/__migration/counts" && request.method === "GET") {
-      const tables = ["users","groups","memberships","messages","wallet_ledger","admin_audit","announcements","direct_messages"];
       const counts = {};
       for (const table of tables) {
         counts[table] = this.sql.exec("SELECT COUNT(*) AS n FROM " + table).toArray()[0].n;
       }
-      return json({ counts });
+      return json({ version: 1, counts });
     }
     if (url.pathname !== "/__migration/export" || request.method !== "POST") {
       return json({ error: "مسیر مهاجرت پیدا نشد." }, 404);
     }
+    if (!request.headers.get("content-type")?.toLowerCase().includes("application/json")) {
+      return json({ error: "نوع درخواست معتبر نیست." }, 415);
+    }
+
     const body = await request.json().catch(() => null);
-    const table = body?.table;
-    const allowed = new Set(["users","groups","memberships","messages","wallet_ledger","admin_audit","announcements","direct_messages"]);
-    if (!allowed.has(table)) return json({ error: "جدول انتخاب‌شده مجاز نیست." }, 400);
-    const limit = Math.max(1, Math.min(25, Number(body?.limit) || 25));
-    const cursor = body?.cursor || null;
+    if (!body || typeof body !== "object" || Array.isArray(body)) {
+      return json({ error: "بدنه درخواست معتبر نیست." }, 400);
+    }
+    const table = body.table;
+    if (!tables.includes(table)) return json({ error: "جدول انتخاب‌شده مجاز نیست." }, 400);
+
+    const requestedLimit = body.limit === undefined ? 25 : Number(body.limit);
+    if (!Number.isInteger(requestedLimit) || requestedLimit < 1) {
+      return json({ error: "اندازه صفحه معتبر نیست." }, 400);
+    }
+    const limit = Math.min(25, requestedLimit);
+    const cursor = body.cursor ?? null;
+    if (table === "memberships") {
+      if (cursor !== null && (!cursor || typeof cursor !== "object" ||
+          typeof cursor.group_id !== "string" || typeof cursor.user_id !== "string")) {
+        return json({ error: "نشانگر صفحه‌بندی معتبر نیست." }, 400);
+      }
+    } else if (cursor !== null) {
+      if (["users","groups"].includes(table)) {
+        if (typeof cursor !== "string" || !cursor.length || cursor.length > 128) {
+          return json({ error: "نشانگر صفحه‌بندی معتبر نیست." }, 400);
+        }
+      } else if (!Number.isSafeInteger(Number(cursor)) || Number(cursor) < 1) {
+        return json({ error: "نشانگر صفحه‌بندی معتبر نیست." }, 400);
+      }
+    }
+
     let rows;
     if (table === "memberships") {
       rows = cursor
@@ -155,10 +187,9 @@ export class SocialHub extends DurableObject {
     let nextCursor = null;
     if (rows.length) {
       const last = rows[rows.length - 1];
-      nextCursor = table === "memberships" ? { group_id: last.group_id, user_id: last.user_id }
-        : (table === "users" || table === "groups") ? last.id : last.id;
+      nextCursor = table === "memberships" ? { group_id: last.group_id, user_id: last.user_id } : last.id;
     }
-    return json({ table, rows, nextCursor, done: !hasMore });
+    return json({ version: 1, table, rows, nextCursor, done: !hasMore });
   }
 
   async fetch(request) {
