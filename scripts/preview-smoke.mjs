@@ -6,6 +6,14 @@ const username = ("vcsmoke" + runId).slice(0, 20);
 const password = "Preview-Smoke-" + runId + "!";
 const headers = { "content-type": "application/json", origin: base };
 let cookie = "";
+const toB64url = bytes => Buffer.from(bytes).toString("base64url");
+async function derivePasswordKey(password, salt) {
+  const material = await crypto.subtle.importKey("raw", new TextEncoder().encode(password), "PBKDF2", false, ["deriveBits"]);
+  const bits = await crypto.subtle.deriveBits({
+    name: "PBKDF2", salt: Buffer.from(salt, "base64url"), iterations: 310000, hash: "SHA-256"
+  }, material, 256);
+  return toB64url(new Uint8Array(bits));
+}
 
 async function request(path, { method = "GET", body, authenticated = true } = {}) {
   const h = { ...headers };
@@ -22,9 +30,11 @@ async function request(path, { method = "GET", body, authenticated = true } = {}
   return { response, payload };
 }
 
-const registration = await request("/api/auth/register", {
+const passwordSalt = toB64url(crypto.getRandomValues(new Uint8Array(16)));
+const passwordKey = await derivePasswordKey(password, passwordSalt);
+const registration = await request("/api/social/register", {
   method: "POST", authenticated: false,
-  body: { username, password, displayName: "Preview Smoke" }
+  body: { username, passwordSalt, passwordKey, displayName: "Preview Smoke" }
 });
 assert.equal(registration.response.status, 201, JSON.stringify(registration.payload));
 assert.equal(registration.payload.user.coins, 500);
@@ -62,8 +72,13 @@ assert.equal(wallet.payload.user.coins, 250);
 
 await request("/api/auth/logout", { method: "POST" });
 cookie = "";
-const login = await request("/api/auth/login", {
-  method: "POST", authenticated: false, body: { username, password }
+const challenge = await request("/api/social/challenge?username=" + encodeURIComponent(username), {
+  authenticated: false
+});
+assert.equal(challenge.response.status, 200, JSON.stringify(challenge.payload));
+const loginKey = await derivePasswordKey(password, challenge.payload.salt);
+const login = await request("/api/social/login", {
+  method: "POST", authenticated: false, body: { username, passwordKey: loginKey }
 });
 assert.equal(login.response.status, 200, JSON.stringify(login.payload));
 assert.ok(cookie, "login did not issue a session cookie");
