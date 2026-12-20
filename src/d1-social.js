@@ -29,24 +29,18 @@ export async function handleD1Social(request,env,path) {
   if(env.PREVIEW_SMOKE_CLEANUP_ENABLED!=="true")return out({error:"مسیر پیدا نشد."},404);
   if(request.method!=="POST")return allow("POST");
   if(!originOK(request))return out({error:"مبدأ درخواست معتبر نیست."},403);
-  const match=user.username.match(/^vc(smoke|peer)(\d{1,12})$/);
-  if(!match)return out({error:"این حساب برای پاک‌سازی آزمایشی مجاز نیست."},403);
-  const b=await body(request),expectedPeer="vcpeer"+match[2],expectedPrimary="vcsmoke"+match[2];
-  if(b?.peerUsername!==expectedPeer)return out({error:"شناسه حساب آزمایشی معتبر نیست."},400);
-  const otherUsername=user.username===expectedPrimary?expectedPeer:expectedPrimary;
-  const other=await env.DB.prepare("SELECT id FROM vc_users WHERE username=? COLLATE NOCASE").bind(otherUsername).first();
-  const ids=[uid,other?.id||uid];
+  if(!/^vc(smoke|peer)\d{1,12}$/.test(user.username))return out({error:"این حساب برای پاک‌سازی آزمایشی مجاز نیست."},403);
   await env.DB.batch([
-   env.DB.prepare("DELETE FROM vc_direct_messages WHERE sender_id IN (?,?) OR recipient_id IN (?,?)").bind(...ids,...ids),
-   env.DB.prepare("DELETE FROM vc_messages WHERE sender_id IN (?,?)").bind(...ids),
-   env.DB.prepare("DELETE FROM vc_memberships WHERE user_id IN (?,?) OR group_id IN (SELECT id FROM vc_groups WHERE owner_id IN (?,?))").bind(...ids,...ids),
-   env.DB.prepare("DELETE FROM vc_groups WHERE owner_id IN (?,?)").bind(...ids),
-   env.DB.prepare("DELETE FROM vc_wallet_ledger WHERE user_id IN (?,?)").bind(...ids),
-   env.DB.prepare("DELETE FROM vc_sessions WHERE user_id IN (?,?)").bind(...ids),
-   env.DB.prepare("DELETE FROM vc_password_verifiers WHERE user_id IN (?,?)").bind(...ids),
-   env.DB.prepare("DELETE FROM vc_admin_audit WHERE actor_id IN (?,?) OR target_id IN (?,?)").bind(...ids,...ids),
-   env.DB.prepare("DELETE FROM vc_announcements WHERE author_id IN (?,?)").bind(...ids),
-   env.DB.prepare("DELETE FROM vc_users WHERE id IN (?,?)").bind(...ids)
+   env.DB.prepare("DELETE FROM vc_direct_messages WHERE sender_id=? OR recipient_id=?").bind(uid,uid),
+   env.DB.prepare("DELETE FROM vc_messages WHERE sender_id=? OR (scope='group' AND scope_id IN (SELECT id FROM vc_groups WHERE owner_id=?))").bind(uid,uid),
+   env.DB.prepare("DELETE FROM vc_memberships WHERE user_id=? OR group_id IN (SELECT id FROM vc_groups WHERE owner_id=?)").bind(uid,uid),
+   env.DB.prepare("DELETE FROM vc_groups WHERE owner_id=?").bind(uid),
+   env.DB.prepare("DELETE FROM vc_wallet_ledger WHERE user_id=?").bind(uid),
+   env.DB.prepare("DELETE FROM vc_sessions WHERE user_id=?").bind(uid),
+   env.DB.prepare("DELETE FROM vc_password_verifiers WHERE user_id=?").bind(uid),
+   env.DB.prepare("DELETE FROM vc_admin_audit WHERE actor_id=? OR target_id=?").bind(uid,uid),
+   env.DB.prepare("DELETE FROM vc_announcements WHERE author_id=?").bind(uid),
+   env.DB.prepare("DELETE FROM vc_users WHERE id=?").bind(uid)
   ]);
   return out({ok:true,cleaned:true});
  }
