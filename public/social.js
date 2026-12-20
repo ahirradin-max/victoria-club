@@ -1,7 +1,7 @@
 (() => {
   'use strict';
   const $ = s => document.querySelector(s);
-  let user = null, authMode = 'login', activeGroup = null, chatTimer = null, lastMessageId = 0;
+  let user = null, authMode = 'login', activeGroup = null, chatTimer = null, lastMessageId = 0, activeDMUser = null, dmTimer = null, lastDMMessageId = 0;
   const roleRank = { member:0, moderator:1, admin:2, super_admin:3, owner:4 };
   const roleNames = { member:'عضو', moderator:'ناظر', admin:'مدیر', super_admin:'مدیر ارشد', owner:'مالک' };
   const api = async (path, options = {}) => {
@@ -50,7 +50,7 @@
     try { const data = await api('/me'); user = data.user; }
     catch { user = null; }
     paintUser();
-    if (user) { loadGroups(); checkOwnerSetup(); }
+    if (user) { loadGroups(); checkOwnerSetup(); loadDMPeople(); }
   }
   async function loadGroups(query = '') {
     if (!user) { $('#group-list').innerHTML = '<div class="empty-state">برای دیدن و پیوستن به گروه‌ها وارد حساب شو.</div>'; return; }
@@ -150,6 +150,52 @@
       $('#owner-bootstrap').hidden=!user || data.initialized || !data.configured;
     } catch { $('#owner-bootstrap').hidden=true; }
   }
+  async function loadDMPeople(query = '') {
+    if (!user) { $('#dm-people').innerHTML = '<div class="empty-state">برای استفاده از پیام خصوصی وارد حساب شو.</div>'; return; }
+    try {
+      const data = query ? await api('/people?q='+encodeURIComponent(query)) : await api('/dm/conversations');
+      const people = query ? data.people : data.conversations;
+      $('#dm-people').innerHTML = (people || []).map(p => '<button class="dm-person" data-dm-user="'+p.id+'" data-dm-name="'+escapeHtml(p.display_name || p.username)+'"><b>'+escapeHtml(p.display_name || p.username)+'</b><span>@'+escapeHtml(p.username)+'</span>'+(p.last_message?'<small>'+escapeHtml(p.last_message)+'</small>':'')+'</button>').join('') || '<div class="empty-state">'+(query?'کاربری پیدا نشد.':'هنوز گفت‌وگویی نداری؛ یک نفر را جست‌وجو کن.')+'</div>';
+    } catch(e) { $('#dm-people').innerHTML='<div class="empty-state">'+escapeHtml(e.message)+'</div>'; }
+  }
+  async function openDM(id, name) {
+    activeDMUser={id,name};
+    $('#dm-chat-name').textContent=name;
+    $('#dm-conversation').hidden=false;
+    $('#dm-feed').innerHTML='';
+    lastDMMessageId=0;
+    await loadDMMessages();
+    clearInterval(dmTimer);
+    dmTimer=setInterval(loadDMMessages,3500);
+    $('#dm-conversation').scrollIntoView({behavior:'smooth',block:'center'});
+  }
+  async function loadDMMessages() {
+    if(!activeDMUser) return;
+    try {
+      const data=await api('/dm/'+encodeURIComponent(activeDMUser.id)+'/messages');
+      const messages=data.messages||[];
+      if(messages.length && messages[messages.length-1].id!==lastDMMessageId) {
+        lastDMMessageId=messages[messages.length-1].id;
+        $('#dm-feed').innerHTML=messages.map(m=>'<div class="chat-message '+(m.sender_id===user?.id?'mine':'')+'"><b>'+(m.sender_id===user?.id?'تو':escapeHtml(activeDMUser.name))+'</b><span>'+escapeHtml(m.body)+'</span></div>').join('');
+        $('#dm-feed').scrollTop=$('#dm-feed').scrollHeight;
+      }
+    } catch(e) { clearInterval(dmTimer); $('#dm-feed').innerHTML='<div class="empty-state">'+escapeHtml(e.message)+'</div>'; }
+  }
+  $('#dm-search-btn').addEventListener('click',()=>loadDMPeople($('#dm-search').value.trim()));
+  $('#dm-search').addEventListener('keydown',e=>{if(e.key==='Enter')loadDMPeople(e.target.value.trim());});
+  $('#dm-people').addEventListener('click',e=>{
+    const button=e.target.closest('[data-dm-user]');
+    if(button) openDM(button.dataset.dmUser,button.dataset.dmName);
+  });
+  $('#dm-close').addEventListener('click',()=>{activeDMUser=null;clearInterval(dmTimer);$('#dm-conversation').hidden=true;});
+  $('#dm-form').addEventListener('submit',async e=>{
+    e.preventDefault();
+    const input=$('#dm-input'),message=input.value.trim();
+    if(!message||!activeDMUser)return;
+    input.value='';
+    try{await api('/dm/'+encodeURIComponent(activeDMUser.id)+'/messages',{method:'POST',body:JSON.stringify({message})});await loadDMMessages();await loadDMPeople();}
+    catch(err){input.value=message;alert(err.message);}
+  });
   $('#account-open').addEventListener('click', () => { setAuthMode('login'); show('account-modal'); });
   $('#account-cta').addEventListener('click', () => { setAuthMode('login'); show('account-modal'); });
   document.querySelectorAll('[data-auth-mode]').forEach(b => b.addEventListener('click', () => setAuthMode(b.dataset.authMode)));
@@ -160,13 +206,13 @@
     $('#auth-submit').disabled = true; $('#auth-error').textContent = '';
     try {
       const data = await api(authMode === 'login' ? '/login' : '/register', {method:'POST',body:JSON.stringify(body)});
-      user = data.user; paintUser(); hide('account-modal'); loadGroups(); checkOwnerSetup();
+      user = data.user; paintUser(); hide('account-modal'); loadGroups(); checkOwnerSetup(); loadDMPeople();
     } catch(e) { $('#auth-error').textContent = e.message; }
     finally { $('#auth-submit').disabled = false; }
   });
   $('#auth-logout').addEventListener('click', async () => {
     try { await api('/logout',{method:'POST'}); } catch {}
-    user = null; activeGroup = null; clearInterval(chatTimer); $('#owner-bootstrap').hidden = true; $('#admin-panel').hidden = true; paintUser(); hide('account-modal'); loadGroups();
+    user = null; activeGroup = null; activeDMUser = null; clearInterval(chatTimer); clearInterval(dmTimer); $('#dm-conversation').hidden = true; $('#owner-bootstrap').hidden = true; $('#admin-panel').hidden = true; paintUser(); hide('account-modal'); loadGroups();
   });
   $('#group-create-open').addEventListener('click', () => {
     if (!user) { setAuthMode('login'); show('account-modal'); return; }
