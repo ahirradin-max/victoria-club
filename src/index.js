@@ -90,7 +90,9 @@ export default {
       }
       const code = wsMatch[1].toUpperCase();
       const stub = env.ROOMS.get(env.ROOMS.idFromName(code));
-      return stub.fetch(request);
+      const target = new URL(request.url);
+      target.pathname = "/ws";
+      return stub.fetch(new Request(target, request));
     }
 
     return env.ASSETS.fetch(request);
@@ -182,6 +184,9 @@ export class GameRoom extends DurableObject {
       }
       player = { id: playerId, name, connected: true };
       room.players.push(player);
+      if (!room.players.some(item => item.id === room.hostId && item.connected)) {
+        room.hostId = playerId;
+      }
     }
 
     const pair = new WebSocketPair();
