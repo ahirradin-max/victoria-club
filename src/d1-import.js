@@ -108,6 +108,15 @@ export async function importLegacyPage(env, table, rows) {
   }
   const page = buildLegacyImportPage(table, rows);
   if (!page.rows.length) return { table, received:0, inserted:0, alreadyPresent:0 };
+  const passwordVerifiers = [];
+  if (table === "users") {
+    for (const row of page.rows) {
+      const verifier = await legacyPasswordVerifier(row);
+      passwordVerifiers.push({ userId: row.id, ...verifier });
+      // Never persist the client-derived legacy key: store only the wrapped verifier.
+      row.password_hash = verifier.verifierHash;
+    }
+  }
   const statements = page.rows.map(row => {
     const placeholders = page.columns.map(()=>"?").join(",");
     const values = page.columns.map(c=>row[c]);
@@ -135,16 +144,11 @@ export async function importLegacyPage(env, table, rows) {
 
   let verifiersInserted = 0;
   if (table === "users") {
-    const verifiers = [];
-    for (const row of page.rows) {
-      const verifier = await legacyPasswordVerifier(row);
-      verifiers.push({ userId: row.id, ...verifier });
-    }
-    const verifierResults = await env.DB.batch(verifiers.map(v => env.DB.prepare(
+    const verifierResults = await env.DB.batch(passwordVerifiers.map(v => env.DB.prepare(
       "INSERT INTO vc_password_verifiers(user_id,server_salt,verifier_hash,created_at) VALUES(?,?,?,?) ON CONFLICT(user_id) DO NOTHING"
     ).bind(v.userId, v.serverSalt, v.verifierHash, Date.now())));
     verifiersInserted = verifierResults.reduce((sum,result)=>sum+Number(result?.meta?.changes||0),0);
-    for (const verifier of verifiers) {
+    for (const verifier of passwordVerifiers) {
       const existing = await env.DB.prepare(
         "SELECT server_salt,verifier_hash FROM vc_password_verifiers WHERE user_id=?"
       ).bind(verifier.userId).first();
