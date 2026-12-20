@@ -29,7 +29,7 @@ export async function handleD1Social(request,env,path) {
   if(env.PREVIEW_SMOKE_CLEANUP_ENABLED!=="true")return out({error:"مسیر پیدا نشد."},404);
   if(request.method!=="POST")return allow("POST");
   if(!originOK(request))return out({error:"مبدأ درخواست معتبر نیست."},403);
-  const match=user.username.match(/^vcsmoke(\\d{1,12})$/);
+  const match=user.username.match(/^vcsmoke(\d{1,12})$/);
   if(!match)return out({error:"این حساب برای پاک‌سازی آزمایشی مجاز نیست."},403);
   const b=await body(request),expectedPeer="vcpeer"+match[1];
   if(b?.peerUsername!==expectedPeer)return out({error:"شناسه حساب آزمایشی معتبر نیست."},400);
