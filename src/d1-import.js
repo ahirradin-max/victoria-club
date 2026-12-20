@@ -164,6 +164,22 @@ export async function importLegacyPage(env, table, rows) {
   return { table, received:page.rows.length, inserted, alreadyPresent, ...(table === "users" ? { verifiersInserted } : {}) };
 }
 
+/**
+ * Legacy wallets started with an implicit 500-coin default. The old service
+ * recorded later deltas, but did not write an opening-balance ledger row.
+ */
+export function legacyWalletExpectedBalance(ledgerRows) {
+  if (!Array.isArray(ledgerRows)) throw new TypeError("Legacy wallet ledger rows must be an array");
+  let balance = 500;
+  for (const row of ledgerRows) {
+    if (!row || !Number.isSafeInteger(row.delta)) throw new TypeError("Invalid legacy wallet delta");
+    balance += row.delta;
+    if (!Number.isSafeInteger(balance)) throw new RangeError("Legacy wallet balance exceeds safe integer range");
+  }
+  if (balance < 0) throw new RangeError("Legacy wallet balance cannot be negative");
+  return balance;
+}
+
 export const LEGACY_IMPORT_ORDER = Object.freeze([
   "users","groups","memberships","messages","wallet_ledger","admin_audit","announcements","direct_messages"
 ]);
