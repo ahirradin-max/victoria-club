@@ -80,7 +80,7 @@ test("imports a user with a wrapped verifier and accepts an identical retry",asy
     async batch(statements){
       return statements.map(s=>{
         if(s.sql.startsWith("INSERT INTO vc_users")){
-          const cols=s.sql.match(/\\(([^)]+)\\)/)[1].split(",");
+          const cols=s.sql.match(/\(([^)]+)\)/)[1].split(",");
           const row=Object.fromEntries(cols.map((col,i)=>[col,s.values[i]]));
           if(users.has(row.id))return {meta:{changes:0}};
           if([...users.values()].some(existing=>existing.username.toLowerCase()===row.username.toLowerCase()))throw new Error("unique username constraint");
