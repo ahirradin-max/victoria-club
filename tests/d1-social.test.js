@@ -117,7 +117,7 @@ test("D1 direct messages can be sent and read by the conversation participant",a
 });
 
 test("D1 direct messages reject self-messaging",async()=>{
- const actor={id:"u-1",username:"sender",display_name:"Sender",coins:500,role:"member",banned:0,status:"active"};
+ const actor={id:"123e4567-e89b-12d3-a456-426614174001",username:"sender",display_name:"Sender",coins:500,role:"member",banned:0,status:"active"};
  const DB={prepare(sql){return {bind(){return this;},async first(){return sql.includes("vc_sessions")?actor:null;}};}};
  const response=await handleD1Social(req("/dm/"+actor.id+"/messages","POST"),{DB},"/dm/"+actor.id+"/messages");
  assert.equal(response.status,400);
