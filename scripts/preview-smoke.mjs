@@ -3,6 +3,8 @@ import assert from "node:assert/strict";
 const base = process.env.PREVIEW_BASE_URL || "https://victoria-club-preview.victoria-club.workers.dev";
 const runId = String(process.env.GITHUB_RUN_ID || Date.now()).replace(/[^0-9]/g, "").slice(-12);
 const username = ("vcsmoke" + runId).slice(0, 20);
+let primaryCookie = "";
+let peerUsername = "";
 const password = "Preview-Smoke-" + runId + "!";
 const headers = { "content-type": "application/json", origin: base };
 let cookie = "";
@@ -30,6 +32,7 @@ async function request(path, { method = "GET", body, authenticated = true } = {}
   return { response, payload };
 }
 
+try {
 const passwordSalt = toB64url(crypto.getRandomValues(new Uint8Array(16)));
 const passwordKey = await derivePasswordKey(password, passwordSalt);
 // Cloudflare deployments can take a few seconds to reach every edge location.
@@ -50,6 +53,7 @@ const registration = await request("/api/social/register", {
   method: "POST", authenticated: false,
   body: { username, passwordSalt, passwordKey, displayName: "Preview Smoke" }
 });
+primaryCookie = cookie;
 assert.equal(registration.response.status, 201, JSON.stringify(registration.payload));
 assert.equal(registration.payload.user.coins, 500);
 assert.ok(cookie, "registration did not issue a session cookie");
@@ -81,9 +85,9 @@ assert.equal(messages.response.status, 200, JSON.stringify(messages.payload));
 assert.ok(messages.payload.messages.some(m => m.body.includes(runId)));
 
 // Create a second isolated account and verify the direct-message flow.
-const primaryCookie = cookie;
+primaryCookie = cookie;
 cookie = "";
-const peerUsername = ("vcpeer" + runId).slice(0, 20);
+peerUsername = ("vcpeer" + runId).slice(0, 20);
 const peerSalt = toB64url(crypto.getRandomValues(new Uint8Array(16)));
 const peerKey = await derivePasswordKey(password + "-peer", peerSalt);
 const peerChallenge = await request("/api/social/challenge?username=" + encodeURIComponent(peerUsername), { authenticated: false });
@@ -92,9 +96,9 @@ const peerRegistration = await request("/api/social/register", {
   method: "POST", authenticated: false,
   body: { username: peerUsername, passwordSalt: peerSalt, passwordKey: peerKey, displayName: "Smoke Peer" }
 });
+cookie = primaryCookie;
 assert.equal(peerRegistration.response.status, 201, JSON.stringify(peerRegistration.payload));
 const peerId = peerRegistration.payload.user.id;
-cookie = primaryCookie;
 const dmSent = await request("/api/social/dm/" + encodeURIComponent(peerId) + "/messages", {
   method: "POST", body: { message: "Preview direct message " + runId }
 });
@@ -127,3 +131,12 @@ console.log(JSON.stringify({
   ok: true, username, groupId,
   checks: ["register", "session", "me", "group creation", "250 coin debit", "owner membership", "send message", "read message", "wallet balance", "direct message send/read", "DM conversations", "logout", "login"]
 }, null, 2));
+} finally {
+  if (primaryCookie) {
+    cookie = primaryCookie;
+    const cleanup = await request("/api/social/__smoke_cleanup", {
+      method: "POST", body: { peerUsername: peerUsername || ("vcpeer" + runId).slice(0, 20) }
+    });
+    assert.equal(cleanup.response.status, 200, "Preview smoke cleanup failed: " + JSON.stringify(cleanup.payload));
+  }
+}
