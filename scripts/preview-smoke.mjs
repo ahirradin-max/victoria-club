@@ -141,17 +141,13 @@ console.log(JSON.stringify({
   checks: ["health", "D1 health", "register", "session", "me", "group creation", "250 coin debit", "owner membership", "send message", "read message", "wallet balance", "direct message send/read", "DM conversations", "logout", "login"]
 }, null, 2));
 } finally {
-  if (cookie || primaryCookie || peerCookie) {
-    cookie = cookie || peerCookie || primaryCookie;
-    let cleanup = await request("/api/social/__smoke_cleanup", {
-      method: "POST", body: { peerUsername: peerUsername || ("vcpeer" + runId).slice(0, 20) }
-    });
-    if (cleanup.response.status !== 200 && peerCookie && cookie !== peerCookie) {
-      cookie = peerCookie;
-      cleanup = await request("/api/social/__smoke_cleanup", {
-        method: "POST", body: { peerUsername: peerUsername || ("vcpeer" + runId).slice(0, 20) }
-      });
-    }
+  const cleanupSessions = [cookie, primaryCookie, peerCookie].filter(Boolean);
+  const seen = new Set();
+  for (const session of cleanupSessions) {
+    if (seen.has(session)) continue;
+    seen.add(session);
+    cookie = session;
+    const cleanup = await request("/api/social/__smoke_cleanup", { method: "POST" });
     assert.equal(cleanup.response.status, 200, "Preview smoke cleanup failed: " + JSON.stringify(cleanup.payload));
   }
 }
