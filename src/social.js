@@ -126,6 +126,10 @@ export class SocialHub extends DurableObject {
       return new Response(JSON.stringify({ok:true,user:{id:user.id,username:user.username,displayName:user.display_name,coins:user.coins,role:user.role}}),{headers:{"content-type":"application/json; charset=utf-8","cache-control":"no-store","set-cookie":this.cookie(session)}});
     }
     if (path === "/logout" && request.method === "POST") return new Response(JSON.stringify({ok:true}),{headers:{"content-type":"application/json","set-cookie":"vc_session=; Path=/; HttpOnly; Secure; SameSite=Strict; Max-Age=0"}});
+    if (path === "/owner/status" && request.method === "GET") {
+      const initialized = this.sql.exec("SELECT COUNT(*) AS n FROM users WHERE role='owner'").toArray()[0].n > 0;
+      return json({configured:!!this.env.OWNER_SETUP_SECRET,initialized});
+    }
     const user = await this.currentUser(request);
     if (!user) return json({error:"برای ادامه وارد حساب کاربری شو."},401);
 
