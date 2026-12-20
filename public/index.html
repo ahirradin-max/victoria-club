@@ -1,0 +1,106 @@
+<!doctype html>
+<html lang="fa" dir="rtl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#090f1d">
+  <meta name="description" content="کلوب ویکتوریا؛ یک میز خصوصی بساز و با دوستانت آنلاین بازی کن.">
+  <title>کلوب ویکتوریا | Victoria Club</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@500;600;700&family=Vazirmatn:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="/style.css">
+  <script src="/socket.io/socket.io.js" defer></script>
+  <script src="/app.js" defer></script>
+</head>
+<body>
+  <div class="ambient ambient-one"></div><div class="ambient ambient-two"></div>
+  <header class="site-header">
+    <a class="brand" href="/" aria-label="صفحه اصلی کلوب ویکتوریا">
+      <span class="brand-mark">V</span>
+      <span><b>کلوب ویکتوریا</b><small>VICTORIA CLUB</small></span>
+    </a>
+    <nav><a href="#games">بازی‌ها</a><a href="#how">راهنما</a></nav>
+    <button class="button button-outline header-join" data-open-join>ورود با کد</button>
+  </header>
+
+  <main>
+    <section class="hero">
+      <div class="eyebrow"><span></span> THE PRIVATE GAME ROOM <span></span></div>
+      <h1>یک میز خصوصی،<br><em>برای رقابت‌های فراموش‌نشدنی</em></h1>
+      <p class="hero-copy">میز خودت را بساز، کد شش‌رقمی را برای دوستت بفرست و بازی را همان لحظه شروع کن؛ ساده، سریع و بدون ثبت‌نام.</p>
+      <div class="hero-actions">
+        <button class="button button-gold" data-open-create>ساخت میز جدید <span>↙</span></button>
+        <button class="button button-outline" data-open-join>پیوستن به میز <span>⌁</span></button>
+      </div>
+      <div class="hero-note"><span class="live-dot"></span> آماده برای بازی آنلاین <i></i> رایگان و بدون نصب</div>
+      <div class="hero-ornament" aria-hidden="true">✦</div>
+    </section>
+
+    <section class="games-section" id="games">
+      <div class="section-heading">
+        <div class="eyebrow">CHOOSE YOUR GAME</div>
+        <h2>بازی‌های کلوب</h2>
+        <p>فعلاً یک بازی کلاسیک و کاملاً آنلاین؛ بازی‌های بیشتر به‌مرور اضافه می‌شوند.</p>
+      </div>
+      <article class="game-card">
+        <div class="game-symbol">✕<span>○</span></div>
+        <div class="game-info"><div class="game-tag">ONLINE · 2 PLAYERS</div><h3>دوز کلاسیک</h3><p>یک رقابت دونفره‌ی سریع؛ سه علامت در یک ردیف بچین و برنده‌ی میز شو.</p></div>
+        <button class="button button-gold" data-open-create>ساخت میز <span>←</span></button>
+      </article>
+      <div class="coming-soon"><span>✧</span><div><b>تالار بازی‌های تازه</b><small>نقطه و مربع، مسابقه‌ی واژه‌ها و بازی‌های دورهمی در راه‌اند.</small></div><span class="soon-label">COMING SOON</span></div>
+    </section>
+
+    <section class="how-section" id="how">
+      <div class="section-heading"><div class="eyebrow">THREE SIMPLE STEPS</div><h2>شروع بازی در سه قدم</h2></div>
+      <div class="steps">
+        <div class="step"><span>01</span><b>میز بساز</b><p>نامت را وارد کن و یک میز تازه بساز.</p></div>
+        <div class="step"><span>02</span><b>کد را بفرست</b><p>کد اختصاصی میز را برای دوستت بفرست.</p></div>
+        <div class="step"><span>03</span><b>رقابت کن</b><p>وقتی دوستت وارد شد، میزبان بازی را آغاز می‌کند.</p></div>
+      </div>
+    </section>
+  </main>
+
+  <footer><span>© 2026 VICTORIA CLUB</span><span>ساخته‌شده برای لحظه‌های خوب و رقابت دوستانه</span></footer>
+
+  <div class="modal" id="create-modal" aria-hidden="true">
+    <div class="modal-panel" role="dialog" aria-modal="true" aria-labelledby="create-title">
+      <button class="modal-close" data-close aria-label="بستن">×</button>
+      <div class="modal-kicker">CREATE A PRIVATE TABLE</div><h2 id="create-title">ساخت میز جدید</h2>
+      <label for="create-name">نام نمایشی تو</label><input id="create-name" maxlength="18" autocomplete="nickname" placeholder="مثلاً آرش">
+      <p class="field-hint">نامت برای بازیکن دیگر نمایش داده می‌شود.</p>
+      <button class="button button-gold button-wide" id="create-submit">ساخت میز و دریافت کد</button>
+      <p class="form-error" id="create-error" role="alert"></p>
+    </div>
+  </div>
+
+  <div class="modal" id="join-modal" aria-hidden="true">
+    <div class="modal-panel" role="dialog" aria-modal="true" aria-labelledby="join-title">
+      <button class="modal-close" data-close aria-label="بستن">×</button>
+      <div class="modal-kicker">JOIN YOUR FRIENDS</div><h2 id="join-title">ورود به میز</h2>
+      <label for="join-name">نام نمایشی تو</label><input id="join-name" maxlength="18" autocomplete="nickname" placeholder="مثلاً نگار">
+      <label for="join-code">کد شش‌رقمی میز</label><input id="join-code" class="code-input" maxlength="6" autocomplete="off" placeholder="A7K2PQ" dir="ltr">
+      <button class="button button-gold button-wide" id="join-submit">ورود به میز</button>
+      <p class="form-error" id="join-error" role="alert"></p>
+    </div>
+  </div>
+
+  <section class="room-view" id="room-view" hidden>
+    <div class="room-top"><button class="text-button" id="leave-room">← بازگشت به کلوب</button><span class="room-brand">VICTORIA CLUB</span></div>
+    <div class="room-shell">
+      <div class="room-heading"><div class="eyebrow">YOUR PRIVATE TABLE</div><h1>میز بازی</h1><p>کد زیر را برای دوستت بفرست.</p></div>
+      <div class="room-code"><span>TABLE CODE</span><strong id="room-code">------</strong><button id="copy-code" class="copy-button">کپی کد</button></div>
+      <div class="players" id="players"></div>
+      <div class="room-status" id="room-status" role="status">منتظر ورود بازیکن دوم...</div>
+      <button class="button button-gold button-wide" id="start-game" disabled>شروع بازی</button>
+      <div class="board-wrap" id="board-wrap" hidden>
+        <div class="board-title"><span>دوز کلاسیک</span><span id="turn-label"></span></div>
+        <div class="board" id="board" aria-label="صفحه بازی دوز"></div>
+        <div class="result" id="game-result" role="status"></div>
+        <button class="button button-outline button-wide" id="rematch" hidden>بازی دوباره</button>
+      </div>
+    </div>
+  </section>
+  <div class="toast" id="toast" role="status"></div>
+</body>
+</html>
