@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { buildLegacyImportPage, LEGACY_IMPORT_ORDER, importLegacyPage, legacyPasswordVerifier } from "../src/d1-import.js";
 
-const user = {id:"u1",username:"member_1",display_name:"Member",password_salt:"c2FsdA",password_hash:Buffer.alloc(32,7).toString("base64url"),coins:500,role:"member",banned:0,created_at:10};
+const user = {id:"u1",username:"member_1",display_name:"Member",password_salt:Buffer.alloc(16,5).toString("base64url"),password_hash:Buffer.alloc(32,7).toString("base64url"),coins:500,role:"member",banned:0,created_at:10};
 
 test("import order respects user and group dependencies",()=>{
   assert.deepEqual(LEGACY_IMPORT_ORDER,["users","groups","memberships","messages","wallet_ledger","admin_audit","announcements","direct_messages"]);
