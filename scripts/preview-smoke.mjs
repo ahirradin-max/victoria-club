@@ -32,6 +32,20 @@ async function request(path, { method = "GET", body, authenticated = true } = {}
 
 const passwordSalt = toB64url(crypto.getRandomValues(new Uint8Array(16)));
 const passwordKey = await derivePasswordKey(password, passwordSalt);
+// Cloudflare deployments can take a few seconds to reach every edge location.
+let authReady = false;
+for (let attempt = 0; attempt < 15; attempt++) {
+  const probe = await request("/api/social/challenge?username=" + encodeURIComponent(username), {
+    authenticated: false
+  });
+  if (probe.response.status === 200 && probe.payload.iterations === 310000 && probe.payload.salt) {
+    authReady = true;
+    break;
+  }
+  await new Promise(resolve => setTimeout(resolve, 2000));
+}
+assert.ok(authReady, "Preview edge did not serve the new password challenge flow in time.");
+
 const registration = await request("/api/social/register", {
   method: "POST", authenticated: false,
   body: { username, passwordSalt, passwordKey, displayName: "Preview Smoke" }
