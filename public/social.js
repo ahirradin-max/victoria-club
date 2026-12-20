@@ -14,6 +14,19 @@
     if (!response.ok) throw new Error(data.error || 'درخواست انجام نشد.');
     return data;
   };
+  const toB64url = bytes => btoa(String.fromCharCode(...bytes))
+    .replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/g, '');
+  const fromB64url = value => Uint8Array.from(
+    atob(value.replace(/-/g, '+').replace(/_/g, '/')),
+    c => c.charCodeAt(0)
+  );
+  async function derivePasswordKey(password, salt) {
+    const material = await crypto.subtle.importKey('raw', new TextEncoder().encode(password), 'PBKDF2', false, ['deriveBits']);
+    const bits = await crypto.subtle.deriveBits({
+      name: 'PBKDF2', salt: fromB64url(salt), iterations: 310000, hash: 'SHA-256'
+    }, material, 256);
+    return toB64url(new Uint8Array(bits));
+  }
   const escapeHtml = value => String(value ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
   const show = id => { document.querySelectorAll('.modal').forEach(x => x.classList.remove('open')); $('#'+id).classList.add('open'); document.body.classList.add('modal-open'); };
   const hide = id => { $('#'+id).classList.remove('open'); if (!document.querySelector('.modal.open')) document.body.classList.remove('modal-open'); };
@@ -202,10 +215,20 @@
   document.querySelectorAll('[data-account-close]').forEach(b => b.addEventListener('click', () => hide('account-modal')));
   $('#auth-submit').addEventListener('click', async () => {
     const username = $('#auth-username').value.trim(), password = $('#auth-password').value;
-    const body = {username,password,displayName:$('#auth-display').value.trim()};
     $('#auth-submit').disabled = true; $('#auth-error').textContent = '';
     try {
+      let body;
+      if (authMode === 'register') {
+        const passwordSalt = toB64url(crypto.getRandomValues(new Uint8Array(16)));
+        const passwordKey = await derivePasswordKey(password, passwordSalt);
+        body = { username, displayName: $('#auth-display').value.trim(), passwordSalt, passwordKey };
+      } else {
+        const challenge = await api('/challenge?username=' + encodeURIComponent(username));
+        const passwordKey = await derivePasswordKey(password, challenge.salt);
+        body = { username, passwordKey };
+      }
       const data = await api(authMode === 'login' ? '/login' : '/register', {method:'POST',body:JSON.stringify(body)});
+      $('#auth-password').value = '';
       user = data.user; paintUser(); hide('account-modal'); loadGroups(); checkOwnerSetup(); loadDMPeople();
     } catch(e) { $('#auth-error').textContent = e.message; }
     finally { $('#auth-submit').disabled = false; }
