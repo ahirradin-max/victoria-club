@@ -2,8 +2,12 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { handleD1Auth } from "../src/d1-auth.js";
 
-const request = (path, method = "POST", headers = {}, body = "") =>
-  new Request("https://preview.example/api/auth" + path, { method, headers, body });
+const request = (path, method = "POST", headers = {}, body) =>
+  new Request("https://preview.example/api/auth" + path, {
+    method,
+    headers,
+    ...(body === undefined ? {} : { body })
+  });
 
 test("auth routes fail closed when D1 binding is absent", async () => {
   const response = await handleD1Auth(request("/login"), {}, "/login");
