@@ -105,6 +105,20 @@
     <p class="form-error" id="owner-bootstrap-error"></p>
   </article>
 </section>
+<section class="dm-section" id="private-messages">
+  <div class="section-heading"><div class="eyebrow">PRIVATE CONVERSATIONS</div><h2>پیام خصوصی</h2><p>با اعضای کلوب گفت‌وگوی یک‌به‌یک داشته باش.</p></div>
+  <article class="social-card dm-card">
+    <div class="dm-toolbar"><div><span class="mini-label">DIRECT MESSAGES</span><h3>مخاطبان و گفتگوها</h3></div><div class="search-line"><input id="dm-search" maxlength="40" placeholder="جست‌وجوی نام کاربری یا نام نمایشی"><button class="button button-outline" id="dm-search-btn">جست‌وجو</button></div></div>
+    <div class="dm-layout">
+      <div class="dm-people-list" id="dm-people"><div class="empty-state">برای شروع گفت‌وگو وارد حساب شو.</div></div>
+      <div class="dm-conversation" id="dm-conversation" hidden>
+        <div class="group-toolbar"><div><span class="mini-label">PRIVATE CHAT</span><h3 id="dm-chat-name">گفت‌وگو</h3></div><button class="text-button" id="dm-close">بستن</button></div>
+        <div class="dm-feed" id="dm-feed"></div>
+        <form class="chat-compose" id="dm-form"><input id="dm-input" maxlength="1000" placeholder="پیامت را بنویس..." autocomplete="off"><button class="button button-gold" type="submit">ارسال</button></form>
+      </div>
+    </div>
+  </article>
+</section>
 <section class="games-section" id="games">
       <div class="section-heading">
         <div class="eyebrow">CHOOSE YOUR GAME</div>
