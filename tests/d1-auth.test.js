@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { handleD1Auth } from "../src/d1-auth.js";
+import { legacyPasswordVerifier } from "../src/d1-import.js";
 
 const request = (path, method = "POST", headers = {}, body) =>
   new Request("https://preview.example/api/auth" + path, {
@@ -96,4 +97,39 @@ test("challenge returns the legacy-compatible client salt without revealing the 
   assert.equal(payload.salt, salt);
   assert.equal(payload.iterations, 310000);
   assert.equal("password_hash" in payload, false);
+});
+
+
+test("imported legacy password verifier authenticates with the original password key", async () => {
+  const password = "legacy-preview-password";
+  const salt = Buffer.alloc(16, 11);
+  const material = await crypto.subtle.importKey("raw", new TextEncoder().encode(password), "PBKDF2", false, ["deriveBits"]);
+  const bits = await crypto.subtle.deriveBits({ name: "PBKDF2", salt, iterations: 310000, hash: "SHA-256" }, material, 256);
+  const passwordKey = Buffer.from(bits).toString("base64url");
+  const user = { id: "legacy-user-1", username: "Legacy_1", display_name: "Legacy", password_salt: salt.toString("base64url"), password_hash: passwordKey, coins: 500, role: "member", banned: 0, status: "active" };
+  const importedVerifier = await legacyPasswordVerifier({ id: user.id, password_hash: user.password_hash });
+  let sessionIssued = false;
+  const DB = {
+    prepare(sql) {
+      return {
+        sql,
+        values: [],
+        bind(...values) { this.values = values; return this; },
+        async first() {
+          if (sql.includes("FROM vc_users")) return user;
+          if (sql.includes("FROM vc_password_verifiers")) return { server_salt: importedVerifier.serverSalt, verifier_hash: importedVerifier.verifierHash };
+          return null;
+        },
+        async run() { if (sql.includes("INSERT INTO vc_sessions")) sessionIssued = true; return { meta: { changes: 1 } }; }
+      };
+    }
+  };
+  const response = await handleD1Auth(
+    request("/login", "POST", { "content-type": "application/json" }, JSON.stringify({ username: user.username, passwordKey })),
+    { DB },
+    "/login"
+  );
+  assert.equal(response.status, 200);
+  assert.equal(sessionIssued, true);
+  assert.match(response.headers.get("set-cookie"), /^vc_d1_session=/);
 });
