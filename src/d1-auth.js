@@ -110,17 +110,26 @@ export async function handleD1Auth(request, env, path) {
       }
       const id = crypto.randomUUID(), salt = b64url(crypto.getRandomValues(new Uint8Array(16)));
       const hash = await passwordHash(password, salt), now = Date.now();
+      const token = b64url(crypto.getRandomValues(new Uint8Array(32)));
+      const tokenHash = await sha256(token);
+      const expires = now + 7 * 86400000;
       try {
+        // Keep account creation, opening balance, and first session atomic.
         await env.DB.batch([
           env.DB.prepare(`INSERT INTO vc_users(id,username,display_name,password_salt,password_hash,created_at,updated_at)
             VALUES(?,?,?,?,?,?,?)`).bind(id, username, displayName, salt, hash, now, now),
           env.DB.prepare(`INSERT INTO vc_wallet_ledger(user_id,delta,reason,reference_id,created_at)
-            VALUES(?,?,?,?,?)`).bind(id, 500, "initial_balance", "signup:" + id, now)
+            VALUES(?,?,?,?,?)`).bind(id, 500, "initial_balance", "signup:" + id, now),
+          env.DB.prepare("INSERT INTO vc_sessions(id,user_id,token_hash,expires_at,created_at) VALUES(?,?,?,?,?)")
+            .bind(crypto.randomUUID(), id, tokenHash, expires, now)
         ]);
-      } catch {
-        return json({ error: "این نام کاربری قبلاً ثبت شده است." }, 409);
+      } catch (error) {
+        // D1 uniqueness violations are conflicts; unexpected DB failures must not
+        // be mislabeled as duplicate usernames.
+        const message = String(error?.message || "");
+        if (/unique|constraint/i.test(message)) return json({ error: "این نام کاربری قبلاً ثبت شده است." }, 409);
+        return json({ error: "ثبت‌نام موقتاً با مشکل پایگاه داده روبه‌رو شد." }, 503);
       }
-      const token = await issueSession(env, id);
       return json({ user: { id, username, displayName, coins: 500, role: "member" }, ok: true }, 201, { "set-cookie": cookie(token) });
     }
 
