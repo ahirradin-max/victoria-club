@@ -18,12 +18,21 @@
   function setAuthMode(mode) {
     authMode = mode;
     document.querySelectorAll('[data-auth-mode]').forEach(b => b.classList.toggle('active', b.dataset.authMode === mode));
-    $('#account-title').textContent = mode === 'login' ? 'ورود به کلوب' : 'ساخت حساب ویکتوریا';
-    $('#auth-display').hidden = mode !== 'register';
-    $('#auth-display-label').hidden = mode !== 'register';
+    $('#auth-display').hidden = mode !== 'register' || !!user;
+    $('#auth-display-label').hidden = mode !== 'register' || !!user;
     $('#auth-password').autocomplete = mode === 'login' ? 'current-password' : 'new-password';
     $('#auth-submit').textContent = mode === 'login' ? 'ورود' : 'ساخت حساب';
     $('#auth-error').textContent = '';
+    syncAccountPanel();
+  }
+  function syncAccountPanel() {
+    const loggedIn = !!user;
+    $('#account-title').textContent = loggedIn ? 'حساب من' : (authMode === 'login' ? 'ورود به کلوب' : 'ساخت حساب ویکتوریا');
+    $('#auth-tabs').hidden = loggedIn;
+    ['auth-username-label','auth-username','auth-display-label','auth-display','auth-password-label','auth-password','auth-submit'].forEach(id => { $('#'+id).hidden = loggedIn || (id === 'auth-display-label' || id === 'auth-display') && authMode !== 'register'; });
+    $('#auth-logout').hidden = !loggedIn;
+    $('#account-summary').hidden = !loggedIn;
+    $('#account-summary').textContent = loggedIn ? 'واردشده با نام کاربری ' + user.username + ' · موجودی ' + Number(user.coins).toLocaleString('fa-IR') + ' سکه' : '';
   }
   function paintUser() {
     const chip = $('#account-chip');
@@ -31,10 +40,8 @@
     $('#account-label').textContent = user ? (user.display_name || user.displayName || user.username) + ' · عضو کلوب' : 'مهمان · برای شروع وارد شو';
     $('#coin-count').innerHTML = user ? Number(user.coins).toLocaleString('fa-IR') + ' <small>سکه</small>' : '— <small>سکه</small>';
     $('#account-open').textContent = user ? 'حساب من' : 'ورود / ثبت‌نام';
-    $('#account-cta').textContent = user ? 'به‌روزرسانی حساب' : 'ورود یا ساخت حساب';
-    $('#auth-logout').hidden = !user;
-    if (user) $('#auth-submit').hidden = true;
-    else $('#auth-submit').hidden = false;
+    $('#account-cta').textContent = user ? 'حساب من' : 'ورود یا ساخت حساب';
+    syncAccountPanel();
   }
   async function loadMe() {
     try { const data = await api('/me'); user = data.user; }
