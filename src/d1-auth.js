@@ -1,3 +1,5 @@
+import { pbkdf2 } from "node:crypto";
+
 export const json = (data, status = 200, headers = {}) => new Response(JSON.stringify(data), {
   status,
   headers: { "content-type": "application/json; charset=utf-8", "cache-control": "no-store", ...headers }
@@ -20,10 +22,15 @@ async function sha256(value) {
 }
 
 async function passwordHash(password, salt) {
-  const material = await crypto.subtle.importKey("raw", new TextEncoder().encode(password), "PBKDF2", false, ["deriveBits"]);
-  const bits = await crypto.subtle.deriveBits({
-    name: "PBKDF2", salt: fromB64url(salt), iterations: 310000, hash: "SHA-256"
-  }, material, 256);
+  // Workers WebCrypto caps PBKDF2 at 100,000 iterations. Use the supported
+  // Node.js crypto implementation so legacy 310,000-iteration hashes remain
+  // verifiable without weakening or changing the stored password format.
+  const bits = await new Promise((resolve, reject) => {
+    pbkdf2(password, fromB64url(salt), 310000, 32, "sha256", (error, derived) => {
+      if (error) reject(error);
+      else resolve(derived);
+    });
+  });
   return b64url(bits);
 }
 
