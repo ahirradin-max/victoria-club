@@ -217,6 +217,9 @@
     const username = $('#auth-username').value.trim(), password = $('#auth-password').value;
     $('#auth-submit').disabled = true; $('#auth-error').textContent = '';
     try {
+      if (password.length > 128 || (authMode === 'register' && password.length < 10)) {
+        throw new Error('رمز عبور برای ثبت‌نام باید حداقل ۱۰ نویسه و حداکثر ۱۲۸ نویسه باشد.');
+      }
       let body;
       if (authMode === 'register') {
         const passwordSalt = toB64url(crypto.getRandomValues(new Uint8Array(16)));
