@@ -5,8 +5,8 @@
   "description": "Victoria Club — private online game rooms on Cloudflare Workers",
   "scripts": {
     "dev": "wrangler dev",
-    "deploy": "wrangler deploy",
-    "typecheck": "wrangler types"
+    "check": "wrangler deploy --dry-run",
+    "deploy": "wrangler deploy"
   },
   "devDependencies": {
     "wrangler": "^4.50.0"
