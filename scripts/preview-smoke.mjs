@@ -34,6 +34,13 @@ async function request(path, { method = "GET", body, authenticated = true } = {}
 }
 
 try {
+const health = await request("/health", { authenticated: false });
+assert.equal(health.response.status, 200, JSON.stringify(health.payload));
+assert.equal(health.payload.status, "ok");
+const databaseHealth = await request("/api/db/health", { authenticated: false });
+assert.equal(databaseHealth.response.status, 200, JSON.stringify(databaseHealth.payload));
+assert.equal(databaseHealth.payload.database, "d1");
+
 const passwordSalt = toB64url(crypto.getRandomValues(new Uint8Array(16)));
 const passwordKey = await derivePasswordKey(password, passwordSalt);
 // Cloudflare deployments can take a few seconds to reach every edge location.
@@ -130,7 +137,7 @@ assert.ok(cookie, "login did not issue a session cookie");
 
 console.log(JSON.stringify({
   ok: true, username, groupId,
-  checks: ["register", "session", "me", "group creation", "250 coin debit", "owner membership", "send message", "read message", "wallet balance", "direct message send/read", "DM conversations", "logout", "login"]
+  checks: ["health", "D1 health", "register", "session", "me", "group creation", "250 coin debit", "owner membership", "send message", "read message", "wallet balance", "direct message send/read", "DM conversations", "logout", "login"]
 }, null, 2));
 } finally {
   if (cookie || primaryCookie || peerCookie) {
