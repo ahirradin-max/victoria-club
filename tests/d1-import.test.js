@@ -36,3 +36,14 @@ test("empty pages are no-ops",async()=>{
   const result=await importLegacyPage({DB:{prepare(){},batch(){}}},"users",[]);
   assert.deepEqual(result,{table:"users",received:0,inserted:0,alreadyPresent:0});
 });
+
+test("normalizes nullable legacy group descriptions and enforces D1 balance bounds",()=>{
+ const group={id:"GROUP001",name:"Test group",description:null,owner_id:"u1",visibility:"public",created_at:10};
+ const page=buildLegacyImportPage("groups",[group]);
+ assert.equal(page.rows[0].description,"");
+ assert.throws(()=>buildLegacyImportPage("users",[{...user,coins:-1}]),/Invalid row/);
+});
+test("rejects content exceeding D1 schema limits before writing",()=>{
+ const announcement={id:1,author_id:"u1",title:"x".repeat(81),body:"valid body",created_at:10};
+ assert.throws(()=>buildLegacyImportPage("announcements",[announcement]),/Invalid row/);
+});
