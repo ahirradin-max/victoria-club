@@ -112,8 +112,58 @@ export class SocialHub extends DurableObject {
   cookie(session) {
     return "vc_session=" + session + "; Path=/; HttpOnly; Secure; SameSite=Strict; Max-Age=604800";
   }
+  async migrationEndpoint(request) {
+    const secret = request.headers.get("x-vc-migration-secret") || "";
+    if (!this.env.MIGRATION_EXPORT_SECRET ||
+        !constantTimeEqual(secret, this.env.MIGRATION_EXPORT_SECRET)) {
+      return json({ error: "دسترسی مهاجرت مجاز نیست." }, 403);
+    }
+    const url = new URL(request.url);
+    if (url.pathname === "/__migration/counts" && request.method === "GET") {
+      const tables = ["users","groups","memberships","messages","wallet_ledger","admin_audit","announcements","direct_messages"];
+      const counts = {};
+      for (const table of tables) {
+        counts[table] = this.sql.exec("SELECT COUNT(*) AS n FROM " + table).toArray()[0].n;
+      }
+      return json({ counts });
+    }
+    if (url.pathname !== "/__migration/export" || request.method !== "POST") {
+      return json({ error: "مسیر مهاجرت پیدا نشد." }, 404);
+    }
+    const body = await request.json().catch(() => null);
+    const table = body?.table;
+    const allowed = new Set(["users","groups","memberships","messages","wallet_ledger","admin_audit","announcements","direct_messages"]);
+    if (!allowed.has(table)) return json({ error: "جدول انتخاب‌شده مجاز نیست." }, 400);
+    const limit = Math.max(1, Math.min(25, Number(body?.limit) || 25));
+    const cursor = body?.cursor || null;
+    let rows;
+    if (table === "memberships") {
+      rows = cursor
+        ? this.sql.exec("SELECT * FROM memberships WHERE group_id>? OR (group_id=? AND user_id>?) ORDER BY group_id,user_id LIMIT ?", cursor.group_id, cursor.group_id, cursor.user_id, limit + 1).toArray()
+        : this.sql.exec("SELECT * FROM memberships ORDER BY group_id,user_id LIMIT ?", limit + 1).toArray();
+    } else if (["users","groups"].includes(table)) {
+      rows = cursor
+        ? this.sql.exec("SELECT * FROM " + table + " WHERE id>? ORDER BY id LIMIT ?", cursor, limit + 1).toArray()
+        : this.sql.exec("SELECT * FROM " + table + " ORDER BY id LIMIT ?", limit + 1).toArray();
+    } else {
+      rows = cursor
+        ? this.sql.exec("SELECT * FROM " + table + " WHERE id>? ORDER BY id LIMIT ?", Number(cursor), limit + 1).toArray()
+        : this.sql.exec("SELECT * FROM " + table + " ORDER BY id LIMIT ?", limit + 1).toArray();
+    }
+    const hasMore = rows.length > limit;
+    if (hasMore) rows = rows.slice(0, limit);
+    let nextCursor = null;
+    if (rows.length) {
+      const last = rows[rows.length - 1];
+      nextCursor = table === "memberships" ? { group_id: last.group_id, user_id: last.user_id }
+        : (table === "users" || table === "groups") ? last.id : last.id;
+    }
+    return json({ table, rows, nextCursor, done: !hasMore });
+  }
+
   async fetch(request) {
     const url = new URL(request.url), path = url.pathname;
+    if (path.startsWith("/__migration/")) return this.migrationEndpoint(request);
     if (request.method === "OPTIONS") return new Response(null,{status:204,headers:{ "access-control-allow-origin": url.origin, "access-control-allow-credentials":"true" }});
     if (path === "/register" && request.method === "POST") {
       if (!this.env.AUTH_SECRET) return json({error:"سرویس ورود هنوز پیکربندی نشده است."},503);
