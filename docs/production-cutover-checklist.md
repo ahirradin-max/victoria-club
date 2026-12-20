@@ -28,4 +28,4 @@ The Preview workflow now creates two run-scoped test accounts, exercises direct 
 
 ## Rollback
 
-Do not roll back by deleting D1 tables or data. If a release must be reverted, deploy the last known-good Worker version with D1 Social routing disabled only after confirming the legacy SocialHub binding is available in that environment. Preserve the `vc_*` tables and all imported data for investigation.
+Do not roll back by deleting D1 tables or data. If a release must be reverted, use the last known-good Worker version/deployment and verify its actual bindings before routing traffic back. The current Production configuration intentionally does not create a SocialHub Durable Object binding, so do not assume a legacy DO fallback exists. Preserve the `vc_*` tables and all imported data for investigation.
