@@ -155,3 +155,63 @@ test("Preview smoke cleanup refuses ordinary accounts",async()=>{
  assert.equal(response.status,403);
  assert.equal(batchCalled,false);
 });
+
+
+test("Owner bootstrap promotes only the first eligible account with the configured secret",async()=>{
+ const actor={id:"owner-candidate",username:"candidate",display_name:"Candidate",coins:500,role:"member",banned:0,status:"active"};
+ const calls=[];
+ const DB={prepare(sql){return {sql,values:[],bind(...values){this.values=values;return this;},
+  async first(){return sql.includes("vc_sessions")?actor:null;},
+  async run(){calls.push({sql,values:this.values});return {meta:{changes:1}};}
+ };}};
+ const request=req("/owner/bootstrap","POST",{"content-type":"application/json",origin:"https://preview.example"});
+ request.json=async()=>({setupSecret:"preview-owner-secret-which-is-long-enough"});
+ const response=await handleD1Social(request,{DB,OWNER_SETUP_SECRET:"preview-owner-secret-which-is-long-enough"},"/owner/bootstrap");
+ assert.equal(response.status,200);
+ assert.deepEqual(await response.json(),{ok:true,role:"owner"});
+ assert.equal(calls.length,2);
+ assert.match(calls[0].sql,/UPDATE vc_users SET role='owner'/);
+ assert.match(calls[1].sql,/INSERT INTO vc_admin_audit/);
+});
+
+test("Owner bootstrap rejects an incorrect secret without database writes",async()=>{
+ const actor={id:"owner-candidate",username:"candidate",display_name:"Candidate",coins:500,role:"member",banned:0,status:"active"};
+ let writes=0;
+ const DB={prepare(sql){return {bind(){return this;},async first(){return sql.includes("vc_sessions")?actor:null;},async run(){writes++;return {meta:{changes:1}};}};}};
+ const request=req("/owner/bootstrap","POST",{"content-type":"application/json",origin:"https://preview.example"});
+ request.json=async()=>({setupSecret:"wrong-secret-value-that-is-long-enough"});
+ const response=await handleD1Social(request,{DB,OWNER_SETUP_SECRET:"right-secret-value-that-is-long-enough"},"/owner/bootstrap");
+ assert.equal(response.status,403);
+ assert.equal(writes,0);
+});
+
+test("D1 group chat enforces the per-user message rate limit",async()=>{
+ const actor={id:"member-1",username:"member",display_name:"Member",coins:500,role:"member",banned:0,status:"active"};
+ let inserted=false;
+ const DB={prepare(sql){return {sql,values:[],bind(...values){this.values=values;return this;},
+  async first(){if(sql.includes("vc_sessions"))return actor;if(sql.includes("vc_memberships"))return {ok:1};if(sql.includes("COUNT(*) n"))return {n:8};return null;},
+  async run(){inserted=true;return {meta:{changes:1}};}
+ };}};
+ const request=req("/groups/ABCDEFGH/messages","POST",{"content-type":"application/json",origin:"https://preview.example"});
+ request.json=async()=>({message:"rate-limit test"});
+ const response=await handleD1Social(request,{DB},"/groups/ABCDEFGH/messages");
+ assert.equal(response.status,429);
+ assert.equal(inserted,false);
+});
+
+test("D1 admin announcement requires an admin and records an audit event",async()=>{
+ const actor={id:"admin-1",username:"admin",display_name:"Admin",coins:500,role:"admin",banned:0,status:"active"};
+ const calls=[];
+ const DB={prepare(sql){return {sql,values:[],bind(...values){this.values=values;return this;},
+  async first(){return sql.includes("vc_sessions")?actor:null;},
+  async run(){calls.push({sql,values:this.values});return {meta:{changes:1}};}
+ };}};
+ const request=req("/admin/announcements","POST",{"content-type":"application/json",origin:"https://preview.example"});
+ request.json=async()=>({title:"Service notice",body:"Preview maintenance notice"});
+ const response=await handleD1Social(request,{DB},"/admin/announcements");
+ assert.equal(response.status,201);
+ assert.equal(calls.length,2);
+ assert.match(calls[0].sql,/INSERT INTO vc_announcements/);
+ assert.match(calls[1].sql,/INSERT INTO vc_admin_audit/);
+ assert.deepEqual(calls[0].values.slice(0,3),[actor.id,"Service notice","Preview maintenance notice"]);
+});
