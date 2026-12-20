@@ -48,3 +48,24 @@ test("D1 social moderation rejects cross-origin state changes",async()=>{
  assert.equal(response.status,403);
  assert.equal(targetLookup,false);
 });
+
+test("super admin cannot grant an equal or higher role",async()=>{
+ const actor={id:"admin-1",username:"root",display_name:"Root",coins:500,role:"super_admin",banned:0,status:"active"};
+ let updated=false;
+ const DB={prepare(sql){return {bind(){return this;},async first(){if(sql.includes("vc_sessions"))return actor;if(sql.includes("FROM vc_users WHERE id"))return {id:"123e4567-e89b-12d3-a456-426614174000",role:"member"};return null;},async run(){updated=true;return {meta:{changes:1}};}};}};
+ const request=req("/admin/users/123e4567-e89b-12d3-a456-426614174000/role","POST",{"content-type":"application/json",origin:"https://preview.example"});
+ request.json=async()=>({role:"super_admin"});
+ const response=await handleD1Social(request,{DB},"/admin/users/123e4567-e89b-12d3-a456-426614174000/role");
+ assert.equal(response.status,403);
+ assert.equal(updated,false);
+});
+test("owner may grant super admin but not owner through role endpoint",async()=>{
+ const actor={id:"owner-1",username:"owner",display_name:"Owner",coins:500,role:"owner",banned:0,status:"active"};
+ let assigned=null;
+ const DB={prepare(sql){return {bind(...values){this.values=values;return this;},async first(){if(sql.includes("vc_sessions"))return actor;if(sql.includes("FROM vc_users WHERE id"))return {id:"123e4567-e89b-12d3-a456-426614174000",role:"member"};return null;},async run(){assigned=this.values?.[0];return {meta:{changes:1}};}};}};
+ const request=req("/admin/users/123e4567-e89b-12d3-a456-426614174000/role","POST",{"content-type":"application/json",origin:"https://preview.example"});
+ request.json=async()=>({role:"super_admin"});
+ const response=await handleD1Social(request,{DB},"/admin/users/123e4567-e89b-12d3-a456-426614174000/role");
+ assert.equal(response.status,200);
+ assert.equal(assigned,"super_admin");
+});
