@@ -68,6 +68,16 @@ export default {
       return json({ status: "ok", service: "victoria-club", platform: "cloudflare-workers" });
     }
 
+    if (path === "/api/db/health" && request.method === "GET") {
+      if (!env.DB) return json({ status: "unavailable", database: "d1" }, 503);
+      try {
+        await env.DB.prepare("SELECT 1 AS ok").first();
+        return json({ status: "ok", database: "d1", binding: "DB" });
+      } catch {
+        return json({ status: "unavailable", database: "d1" }, 503);
+      }
+    }
+
     if (path === "/api/rooms" && request.method === "POST") {
       let body;
       try { body = await request.json(); } catch { return json({ error: "درخواست نامعتبر است." }, 400); }
