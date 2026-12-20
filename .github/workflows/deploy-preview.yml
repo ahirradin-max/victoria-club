@@ -40,7 +40,6 @@ jobs:
           node --check src/d1-auth.js
           node --check src/d1-social.js
           node --check scripts/preview-smoke.mjs
-          node --check scripts/preview-cleanup.mjs
           node --check public/app.js
           node --check public/social.js
           node --test tests/*.test.js
