@@ -132,12 +132,14 @@ export async function handleD1Auth(request, env, path) {
       try {
         // Keep account creation, opening balance, and first session atomic.
         await env.DB.batch([
-          env.DB.prepare(`INSERT INTO vc_users(id,username,display_name,password_salt,password_server_salt,password_hash,created_at,updated_at)
-            VALUES(?,?,?,?,?,?,?,?)`).bind(id, username, displayName, clientSalt, serverSalt, hash, now, now),
+          env.DB.prepare(`INSERT INTO vc_users(id,username,display_name,password_salt,password_hash,created_at,updated_at)
+            VALUES(?,?,?,?,?,?,?)`).bind(id, username, displayName, clientSalt, passwordKey, now, now),
           env.DB.prepare(`INSERT INTO vc_wallet_ledger(user_id,delta,reason,reference_id,created_at)
             VALUES(?,?,?,?,?)`).bind(id, 500, "initial_balance", "signup:" + id, now),
           env.DB.prepare("INSERT INTO vc_sessions(id,user_id,token_hash,expires_at,created_at) VALUES(?,?,?,?,?)")
-            .bind(crypto.randomUUID(), id, tokenHash, expires, now)
+            .bind(crypto.randomUUID(), id, tokenHash, expires, now),
+          env.DB.prepare("INSERT INTO vc_password_verifiers(user_id,server_salt,verifier_hash,created_at) VALUES(?,?,?,?)")
+            .bind(id, serverSalt, hash, now)
         ]);
       } catch (error) {
         const message = String(error?.message || "");
@@ -151,11 +153,11 @@ export async function handleD1Auth(request, env, path) {
       return json({ error: "نام کاربری یا رمز عبور اشتباه است." }, 401);
     }
     const user = await env.DB.prepare("SELECT * FROM vc_users WHERE username=? COLLATE NOCASE LIMIT 1").bind(username).first();
-    if (!user || user.banned || user.status !== "active" || !validB64url(user.password_server_salt, 16)) {
-      return json({ error: "نام کاربری یا رمز عبور اشتباه است." }, 401);
-    }
-    const computed = await passwordHash(passwordKey, user.password_server_salt);
-    if (!constantTimeEqual(computed, user.password_hash)) return json({ error: "نام کاربری یا رمز عبور اشتباه است." }, 401);
+    if (!user || user.banned || user.status !== "active") return json({ error: "نام کاربری یا رمز عبور اشتباه است." }, 401);
+    const verifier = await env.DB.prepare("SELECT server_salt,verifier_hash FROM vc_password_verifiers WHERE user_id=?").bind(user.id).first();
+    if (!verifier || !validB64url(verifier.server_salt, 16)) return json({ error: "نام کاربری یا رمز عبور اشتباه است." }, 401);
+    const computed = await passwordHash(passwordKey, verifier.server_salt);
+    if (!constantTimeEqual(computed, verifier.verifier_hash)) return json({ error: "نام کاربری یا رمز عبور اشتباه است." }, 401);
     const token = await issueSession(env, user.id);
     return json({ user: publicUser(user), ok: true }, 200, { "set-cookie": cookie(token) });
   }
