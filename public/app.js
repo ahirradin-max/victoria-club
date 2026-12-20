@@ -79,9 +79,10 @@
     }
     const protocol = location.protocol === 'https:' ? 'wss:' : 'ws:';
     const query = new URLSearchParams({ name, playerId: playerId() });
-    socket = new WebSocket(protocol + '//' + location.host + '/ws/' + encodeURIComponent(code) + '?' + query);
-    socket.addEventListener('open', () => setError(errorTarget, ''));
-    socket.addEventListener('message', event => {
+    const ws = new WebSocket(protocol + '//' + location.host + '/ws/' + encodeURIComponent(code) + '?' + query);
+    socket = ws;
+    ws.addEventListener('open', () => setError(errorTarget, ''));
+    ws.addEventListener('message', event => {
       let message;
       try { message = JSON.parse(event.data); } catch { return; }
       if (message.type === 'ready') {
@@ -101,8 +102,11 @@
       }
       if (message.type === 'error') toast(message.error || 'خطای ارتباطی.');
     });
-    socket.addEventListener('error', () => setError(errorTarget, 'اتصال برقرار نشد؛ آدرس یا کد میز را بررسی کن.'));
-    socket.addEventListener('close', () => {
+    ws.addEventListener('error', () => {
+      if (socket === ws) setError(errorTarget, 'اتصال برقرار نشد؛ آدرس یا کد میز را بررسی کن.');
+    });
+    ws.addEventListener('close', () => {
+      if (socket !== ws) return;
       for (const [id, callback] of pending) {
         callback({ error: 'ارتباط قطع شد.' });
         pending.delete(id);
