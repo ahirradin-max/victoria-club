@@ -46,7 +46,7 @@ export async function handleD1Social(request,env,path) {
  }
  const mod=path.match(/^\/admin\/users\/([a-f0-9-]{36})\/(ban|unban|role)$/i);
  if(mod){
-  if(request.method!=="POST")return allow("POST");const [,targetId,action]=mod,target=await env.DB.prepare("SELECT id,role FROM vc_users WHERE id=?").bind(targetId).first();
+  if(request.method!=="POST")return allow("POST");if(!originOK(request))return out({error:"مبدأ درخواست معتبر نیست."},403);const [,targetId,action]=mod,target=await env.DB.prepare("SELECT id,role FROM vc_users WHERE id=?").bind(targetId).first();
   if(!target)return out({error:"کاربر پیدا نشد."},404);const tr=ranks[target.role]??0;
   if(targetId===uid||tr>=rank)return out({error:"امکان تغییر این کاربر را نداری."},403);
   if(action==="role"){if(rank<3)return out({error:"دسترسی کافی نیست."},403);const b=await body(request),role=b?.role;if(!["member","moderator","admin","super_admin"].includes(role))return out({error:"نقش نامعتبر است."},400);await env.DB.prepare("UPDATE vc_users SET role=?,updated_at=? WHERE id=?").bind(role,Date.now(),targetId).run();await audit(env,uid,"role_changed",targetId,role);return out({ok:true,role});}
@@ -66,7 +66,7 @@ export async function handleD1Social(request,env,path) {
  const gm=path.match(/^\/groups\/([A-Z0-9]{8})$/);
  if(gm){if(request.method!=="GET")return allow("GET");const g=await env.DB.prepare("SELECT id,name,description,owner_id,created_at FROM vc_groups WHERE id=?").bind(gm[1]).first();if(!g)return out({error:"گروه پیدا نشد."},404);const member=await env.DB.prepare("SELECT role FROM vc_memberships WHERE group_id=? AND user_id=?").bind(g.id,uid).first();return out({group:g,membership:member||null});}
  const join=path.match(/^\/groups\/([A-Z0-9]{8})\/join$/);
- if(join){if(request.method!=="POST")return allow("POST");const g=await env.DB.prepare("SELECT id FROM vc_groups WHERE id=? AND visibility='public'").bind(join[1]).first();if(!g)return out({error:"گروه پیدا نشد."},404);await env.DB.prepare("INSERT OR IGNORE INTO vc_memberships(group_id,user_id,role,joined_at) VALUES(?,?,'member',?)").bind(g.id,uid,Date.now()).run();return out({ok:true});}
+ if(join){if(request.method!=="POST")return allow("POST");if(!originOK(request))return out({error:"مبدأ درخواست معتبر نیست."},403);const g=await env.DB.prepare("SELECT id FROM vc_groups WHERE id=? AND visibility='public'").bind(join[1]).first();if(!g)return out({error:"گروه پیدا نشد."},404);await env.DB.prepare("INSERT OR IGNORE INTO vc_memberships(group_id,user_id,role,joined_at) VALUES(?,?,'member',?)").bind(g.id,uid,Date.now()).run();return out({ok:true});}
  const gc=path.match(/^\/groups\/([A-Z0-9]{8})\/messages$/);
  if(gc){const gid=gc[1],member=await env.DB.prepare("SELECT 1 ok FROM vc_memberships WHERE group_id=? AND user_id=?").bind(gid,uid).first();if(!member)return out({error:"فقط اعضای گروه به چت دسترسی دارند."},403);
   if(request.method==="GET"){const before=Number(url.searchParams.get("before"))||Number.MAX_SAFE_INTEGER,r=await env.DB.prepare("SELECT id,sender_id,body,created_at FROM vc_messages WHERE scope='group' AND scope_id=? AND id<? ORDER BY id DESC LIMIT 50").bind(gid,before).all();return out({messages:(r.results||[]).reverse()});}
