@@ -4,7 +4,7 @@ const json = (data, status = 200, headers = {}) => new Response(JSON.stringify(d
 });
 
 const clean = (value, max = 40) => typeof value === "string"
-  ? value.trim().replace(/[<>\\u0000-\\u001f]/g, "").slice(0, max)
+  ? value.trim().replace(/[<>\u0000-\u001f]/g, "").slice(0, max)
   : "";
 
 const b64url = bytes => btoa(String.fromCharCode(...new Uint8Array(bytes)))
