@@ -137,9 +137,80 @@ assert.equal(login.response.status, 200, JSON.stringify(login.payload));
 assert.ok(cookie, "login did not issue a session cookie");
 primaryCookie = cookie;
 
+
+const roomCreated = await request("/api/rooms", {
+  method: "POST",
+  authenticated: false,
+  body: { name: "Preview Host", playerId: "host-" + runId }
+});
+assert.equal(roomCreated.response.status, 201, JSON.stringify(roomCreated.payload));
+const roomCode = roomCreated.payload.code;
+assert.match(roomCode, /^[A-Z0-9]{6}$/);
+
+function connectPlayer(name, playerId) {
+  const socket = new WebSocket(base.replace(/^https:/, "wss:").replace(/^http:/, "ws:") +
+    "/ws/" + roomCode + "?name=" + encodeURIComponent(name) + "&playerId=" + encodeURIComponent(playerId));
+  const queue = [];
+  const waiters = [];
+  socket.addEventListener("message", event => {
+    const data = JSON.parse(String(event.data));
+    const waiter = waiters.findIndex(w => w(data));
+    if (waiter >= 0) waiters.splice(waiter, 1)[0].resolve(data);
+    else queue.push(data);
+  });
+  const waitFor = (predicate, timeout = 10000) => {
+    const existing = queue.findIndex(predicate);
+    if (existing >= 0) return Promise.resolve(queue.splice(existing, 1)[0]);
+    return new Promise((resolve, reject) => {
+      const timer = setTimeout(() => {
+        const i = waiters.findIndex(w => w.predicate === predicate);
+        if (i >= 0) waiters.splice(i, 1);
+        reject(new Error("Timed out waiting for game socket message"));
+      }, timeout);
+      const waiter = data => predicate(data);
+      waiter.predicate = predicate;
+      waiter.resolve = data => { clearTimeout(timer); resolve(data); };
+      waiters.push(waiter);
+    });
+  };
+  return { socket, waitFor };
+}
+const host = connectPlayer("Preview Host", "host-" + runId);
+await new Promise((resolve, reject) => {
+  host.socket.addEventListener("open", resolve, { once: true });
+  host.socket.addEventListener("error", reject, { once: true });
+});
+await host.waitFor(m => m.type === "ready");
+const guest = connectPlayer("Preview Guest", "guest-" + runId);
+await new Promise((resolve, reject) => {
+  guest.socket.addEventListener("open", resolve, { once: true });
+  guest.socket.addEventListener("error", reject, { once: true });
+});
+await guest.waitFor(m => m.type === "ready");
+let requestNumber = 0;
+async function gameCommand(client, event, payload = {}) {
+  const requestId = "smoke-" + (++requestNumber);
+  const ack = client.waitFor(m => m.type === "ack" && m.requestId === requestId);
+  client.socket.send(JSON.stringify({ event, payload, requestId }));
+  const result = await ack;
+  assert.equal(result.ok, true, JSON.stringify(result));
+  return result;
+}
+await gameCommand(host, "game:start");
+await gameCommand(host, "game:move", { index: 0 });
+await gameCommand(guest, "game:move", { index: 3 });
+await gameCommand(host, "game:move", { index: 1 });
+await gameCommand(guest, "game:move", { index: 4 });
+await gameCommand(host, "game:move", { index: 2 });
+const finished = await host.waitFor(m => m.type === "event" && m.event === "room:update" && m.room?.status === "finished");
+assert.equal(finished.room.winner, "host-" + runId);
+assert.deepEqual(finished.room.board.slice(0, 3), ["X", "X", "X"]);
+host.socket.close();
+guest.socket.close();
+
 console.log(JSON.stringify({
   ok: true, username, groupId,
-  checks: ["health", "D1 health", "register", "session", "me", "group creation", "250 coin debit", "owner membership", "send message", "read message", "wallet balance", "direct message send/read", "DM conversations", "logout", "login"]
+  checks: ["health", "D1 health", "register", "session", "me", "group creation", "250 coin debit", "owner membership", "send message", "read message", "wallet balance", "direct message send/read", "DM conversations", "logout", "login", "room creation", "two-player WebSocket join", "game start", "alternating moves", "win detection"]
 }, null, 2));
 } finally {
   const cleanupSessions = [primaryCookie, peerCookie].filter(Boolean);
