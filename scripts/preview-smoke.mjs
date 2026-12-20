@@ -80,6 +80,32 @@ const messages = await request("/api/social/groups/" + groupId + "/messages");
 assert.equal(messages.response.status, 200, JSON.stringify(messages.payload));
 assert.ok(messages.payload.messages.some(m => m.body.includes(runId)));
 
+// Create a second isolated account and verify the direct-message flow.
+const primaryCookie = cookie;
+cookie = "";
+const peerUsername = ("vcpeer" + runId).slice(0, 20);
+const peerSalt = toB64url(crypto.getRandomValues(new Uint8Array(16)));
+const peerKey = await derivePasswordKey(password + "-peer", peerSalt);
+const peerChallenge = await request("/api/social/challenge?username=" + encodeURIComponent(peerUsername), { authenticated: false });
+assert.equal(peerChallenge.response.status, 200, JSON.stringify(peerChallenge.payload));
+const peerRegistration = await request("/api/social/register", {
+  method: "POST", authenticated: false,
+  body: { username: peerUsername, passwordSalt: peerSalt, passwordKey: peerKey, displayName: "Smoke Peer" }
+});
+assert.equal(peerRegistration.response.status, 201, JSON.stringify(peerRegistration.payload));
+const peerId = peerRegistration.payload.user.id;
+cookie = primaryCookie;
+const dmSent = await request("/api/social/dm/" + encodeURIComponent(peerId) + "/messages", {
+  method: "POST", body: { message: "Preview direct message " + runId }
+});
+assert.equal(dmSent.response.status, 201, JSON.stringify(dmSent.payload));
+const dmRead = await request("/api/social/dm/" + encodeURIComponent(peerId) + "/messages");
+assert.equal(dmRead.response.status, 200, JSON.stringify(dmRead.payload));
+assert.ok(dmRead.payload.messages.some(m => m.body.includes(runId)));
+const conversations = await request("/api/social/dm/conversations");
+assert.equal(conversations.response.status, 200, JSON.stringify(conversations.payload));
+assert.ok(conversations.payload.conversations.some(c => c.id === peerId));
+
 const wallet = await request("/api/social/me");
 assert.equal(wallet.response.status, 200, JSON.stringify(wallet.payload));
 assert.equal(wallet.payload.user.coins, 250);
@@ -99,5 +125,5 @@ assert.ok(cookie, "login did not issue a session cookie");
 
 console.log(JSON.stringify({
   ok: true, username, groupId,
-  checks: ["register", "session", "me", "group creation", "250 coin debit", "owner membership", "send message", "read message", "wallet balance", "logout", "login"]
+  checks: ["register", "session", "me", "group creation", "250 coin debit", "owner membership", "send message", "read message", "wallet balance", "direct message send/read", "DM conversations", "logout", "login"]
 }, null, 2));
