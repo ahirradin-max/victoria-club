@@ -3,6 +3,13 @@ name: Victoria Club Production Deploy
 on:
   push:
     branches: [cloudflare-migration]
+    paths:
+      - 'src/**'
+      - 'public/**'
+      - 'wrangler.jsonc'
+      - 'migrations/**'
+      - 'package.json'
+      - 'package-lock.json'
   workflow_dispatch:
 
 permissions:
